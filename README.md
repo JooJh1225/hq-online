@@ -1,0 +1,313 @@
+# HQ Online
+
+Online versus for **Hellish Quart** with a Steam friend. Both games run the fight with the game's
+own rules screen, two-player character select, characters and stages.
+
+> **Unofficial, free fan mod.** Hellish Quart and everything in it belong to **Kubold**. This
+> project is not affiliated with, endorsed or supported by Kubold, contains no game files, and
+> needs your own copy of the game. Please don't contact Kubold about this mod. Full notice:
+> [NOTICE.md](NOTICE.md). Beta: expect rough edges.
+
+[한국어 설명은 아래에 있습니다.](#한국어)
+
+<!-- Screenshots: main menu with the Online Versus button, a fight with the HUD in the top right. -->
+
+| | |
+|---|---|
+| Mod version | 0.11.0 (beta) — see [CHANGELOG](CHANGELOG.md) |
+| Tested game version | Hellish Quart Early Access v.2026.11.23.1 |
+| Platform | Windows, Steam version of the game |
+| Players | 2 (host + one friend) |
+
+## Requirements
+
+- Both players own Hellish Quart on Steam and are **Steam friends**.
+- Both install the mod. Use the **same mod version**: if the two can't talk to each other, the
+  online menu shows *Version mismatch*.
+- The Steam overlay is enabled (invites are sent and accepted through it).
+
+## Compared with Steam Remote Play / Parsec
+
+Remote Play Together and Parsec stream a video of the host's screen to the friend. HQ Online
+instead runs the game on both PCs and sends only inputs and the fight's state.
+
+| | HQ Online | Remote Play Together / Parsec |
+|---|---|---|
+| What the friend sees | Their own game draws the fight at their resolution, frame rate and graphics settings | A compressed video of the host's screen |
+| Picture quality | Sharp: nothing is compressed | Depends on bandwidth; fast motion can blur or break into blocks |
+| Bandwidth (measured) | About 0.35 Mbps host → friend, under 0.1 Mbps back | Usually several to tens of Mbps |
+| Host PC | No video to encode | Encodes video every frame while playing |
+| Short packet loss | The friend's game fills short gaps, so the picture keeps moving | Stutter, frozen frames or artifacts |
+| Controls | Each player uses their own key bindings from their own game | The friend plays the host's P2 controls |
+| Friend's input delay | Ping + about 40 ms | Ping + video encode, decode and display time (similar, depends on setup) |
+| Friend must own the game | **Yes**, and install the mod | **No** |
+| Setup | Install the mod on both PCs | Built into Steam / install Parsec |
+| After a game update | The mod may stop working until it is updated | Always works |
+
+In short: HQ Online looks better and needs far less bandwidth. Input delay is about the same as a
+good stream, not dramatically lower. Remote Play is still the easier choice when the friend does
+not own the game.
+
+## How it works
+
+- **The host's game decides the fight.** The friend's game sends its input to the host and shows
+  the host's fight (poses, hits, rounds, score) as it arrives, about ping + 40 ms later.
+- **Everything goes through Steam:** friends-only lobby and Steam's relay network. No ports to
+  open, no IP addresses shared.
+
+## Install
+
+1. Download `HQOnline-<version>.zip` from [Releases](../../releases).
+2. In Steam: right-click Hellish Quart > Manage > Browse local files.
+3. Close the game and unzip into that folder, next to `Hellish Quart.exe`.
+4. Start the game. An **Online Versus** button appears under Remote Play in the main menu.
+
+Some antivirus programs warn about `winhttp.dll`. It is the open-source
+[UnityDoorstop](https://github.com/NeighTools/UnityDoorstop) loader that lets the game load the mod.
+
+## Play
+
+1. **Host:** Online Versus > Invite Friend, then pick the friend in the Steam invite window.
+2. **Friend:** accept the invite from the Steam notification or overlay (Shift+Tab), or
+   right-click the host in the friends list > Join Game.
+3. The host's game opens the versus rules. After the host picks the weapon type, both games go
+   to the two-player character select. The host moves the left cursor, the friend the right one.
+4. Both pick, the host picks the stage, and both games load the fight.
+
+Pausing in either game pauses both. Leaving to the main menu, leaving the lobby or closing the
+game ends the session for both.
+
+### Keys
+
+| Key | What it does |
+|---|---|
+| F6 | Friend: flip the sidestep (up/down) direction if it feels reversed |
+| F7 | Debug overlay (connection, input, recent log) |
+| Home | Friend: turn render-time pose smoothing off/on (on by default) |
+
+The fight uses each player's own controls from Options > Rebind Controls.
+
+### On-screen numbers
+
+During an online fight the top right shows:
+
+- **FPS** — this game's frame rate.
+- **PING** — round trip to the other player through Steam, in ms.
+- **LOSS** — packets lost, in %.
+- **INPUT** (friend) / **P2 INPUT** (host) — how much later the friend's input shows on the
+  friend's screen than it would offline.
+
+The text turns orange below 50 FPS, above 120 ms ping or at 3% loss.
+
+## Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| No Online Versus button | The files are not next to `Hellish Quart.exe`, or another mod loader replaced `winhttp.dll`. Unzip again with the game closed. |
+| *Version mismatch* | Both players install the same release. |
+| The invite never arrives | Check that the Steam overlay is on for Hellish Quart and that you are Steam friends. The friend can also right-click the host > Join Game. |
+| Antivirus removed `winhttp.dll` | Restore it or add an exception; without it the mod does not load. |
+| Stutter or long delay | Press F7 and check ping and loss. A wired connection helps most. |
+
+## Other mods
+
+HQ Online loads through `winhttp.dll` (UnityDoorstop). It cannot be installed alongside another
+mod or loader that uses its own `winhttp.dll` (for example BepInEx); one overwrites the other.
+
+## Privacy
+
+The two games exchange only what the fight needs: inputs, poses, hits, scene changes, pause
+state and pings. Nothing is sent anywhere else and nothing is collected. The log file
+(`HQOnline\hq-online.log`) contains both players' Steam names; keep that in mind before posting
+it publicly.
+
+## Known limitations
+
+- The friend sees the fight about ping + 40 ms later than the host.
+- Skins chosen on the select screen may show as default skins on the friend's screen.
+- Pressing cancel on the select screen as the friend can send the host back to the main menu
+  (the game's own two-player select behaves this way).
+- Characters or swords may occasionally snap for a moment.
+- Only one friend at a time; no spectators.
+
+## Uninstall
+
+Delete `winhttp.dll`, `doorstop_config.ini`, `.doorstop_version` and the `HQOnline` folder from
+the game folder.
+
+## Reporting a problem
+
+Open an issue with `HQOnline\hq-online.log` from the game folder attached (close the game first).
+A screenshot with F7 on helps too.
+
+## Building from source
+
+Requirements: Windows, Hellish Quart installed, the .NET SDK (for its Roslyn compiler), Git Bash
+and Python.
+
+```
+bash build.sh                        # compiles against the game's own DLLs; installs into the game folder if it is closed
+python tools/pack-release.py 0.11.0  # needs loader/winhttp.dll, see loader/README.md
+```
+
+Set `HQ_GAME` if the game is not in the default Steam folder. No game files are in this
+repository; the build references the ones in your install.
+
+Developer keys (F8 scene dump, F9 recording, F10 P2 test input) are off by default. An empty
+file named `devkeys.txt` in the game's `HQOnline` folder turns them on.
+
+## Take it further
+
+Forks, fixes and new features are very welcome; the hope is that someone makes this better.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains how it works and lists ideas,
+[CONTRIBUTING.md](CONTRIBUTING.md) how to build and test.
+
+## License and notices
+
+- The mod's own code and documents: MIT, see [LICENSE](LICENSE).
+- Hellish Quart is the property of Kubold. The MIT license gives no rights to the game. See
+  [NOTICE.md](NOTICE.md), including the requests to anyone who forks or redistributes the mod.
+- The release zip also contains UnityDoorstop (LGPL-2.1), see
+  [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+---
+
+## 한국어
+
+Steam 친구와 **Hellish Quart** 온라인 대전을 하는 비공식 모드입니다. 게임 원래의 규칙 화면,
+2인 캐릭터 선택, 캐릭터, 스테이지를 그대로 씁니다.
+
+> **비공식 무료 팬 모드입니다.** Hellish Quart와 그 안의 모든 것은 **Kubold**의 것입니다. 이
+> 프로젝트는 Kubold와 제휴하거나 승인받은 것이 아니며, 게임 파일을 포함하지 않고, 본인 소유의 게임이
+> 있어야 합니다. 이 모드에 대해 Kubold에 문의하지 마세요. 전체 고지: [NOTICE.md](NOTICE.md).
+> 베타 버전입니다.
+
+| | |
+|---|---|
+| 모드 버전 | 0.11.0 (베타) — [변경 기록](CHANGELOG.md) |
+| 시험한 게임 버전 | Hellish Quart Early Access v.2026.11.23.1 |
+| 환경 | Windows, Steam판 |
+| 인원 | 2명 (방장 + 친구 1명) |
+
+### 필요 조건
+
+- 두 사람 모두 Steam에서 게임을 갖고 있고 **Steam 친구**여야 합니다.
+- 두 사람 모두 **같은 버전**의 모드를 설치합니다. 서로 맞지 않으면 온라인 메뉴에 *Version mismatch*가 뜹니다.
+- Steam 오버레이가 켜져 있어야 초대를 보내고 받을 수 있습니다.
+
+### Steam Remote Play / Parsec과 비교
+
+Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보냅니다. HQ Online은 두 PC에서
+각자 게임을 돌리고 입력과 경기 상태만 주고받습니다.
+
+| | HQ Online | Remote Play Together / Parsec |
+|---|---|---|
+| 친구가 보는 화면 | 친구 PC의 게임이 직접 그림 (자기 해상도, 프레임, 그래픽 설정) | 방장 화면을 압축한 영상 |
+| 화질 | 압축이 없어 선명함 | 대역폭에 따라 빠른 움직임에서 뭉개지거나 깨짐 |
+| 대역폭 (실측) | 방장 → 친구 약 0.35Mbps, 반대 0.1Mbps 미만 | 보통 수 Mbps ~ 수십 Mbps |
+| 방장 PC 부담 | 영상 인코딩 없음 | 플레이 내내 영상 인코딩 |
+| 짧은 패킷 손실 | 친구 게임이 빈 구간을 메워 화면이 계속 움직임 | 끊김, 멈춤, 깨짐 |
+| 조작 설정 | 각자 자기 게임의 키 설정 사용 | 친구는 방장 PC의 P2 조작 설정 사용 |
+| 친구 입력 지연 | 핑 + 약 40ms | 핑 + 영상 인코딩·디코딩·표시 시간 (설정에 따라 비슷) |
+| 친구도 게임 필요 | **필요**, 모드도 설치 | **불필요** |
+| 준비 | 두 PC에 모드 설치 | Steam 기본 기능 / Parsec 설치 |
+| 게임 업데이트 후 | 모드 업데이트 전까지 안 될 수 있음 | 항상 됨 |
+
+요약하면 HQ Online은 화질이 훨씬 좋고 대역폭이 아주 적게 듭니다. 입력 지연은 좋은 스트리밍과
+비슷한 수준이며 크게 줄어드는 것은 아닙니다. 친구가 게임이 없다면 Remote Play가 더 간편합니다.
+
+### 동작 방식
+
+- **승패는 방장 게임이 정합니다.** 친구 게임은 입력을 방장에게 보내고 방장의 경기(자세, 타격,
+  라운드, 점수)를 받아 그립니다. 친구 쪽은 핑 + 약 40ms 늦게 보입니다.
+- **모든 통신은 Steam을 거칩니다**(친구 전용 로비, Steam 릴레이). 포트 열기나 IP 공유가 필요 없습니다.
+
+### 설치
+
+1. [Releases](../../releases)에서 `HQOnline-<버전>.zip`을 받습니다.
+2. Steam 라이브러리에서 Hellish Quart 우클릭 > 관리 > 로컬 파일 보기
+3. 게임을 끈 상태에서 그 폴더(`Hellish Quart.exe`가 있는 곳)에 압축을 풉니다.
+4. 게임을 켜면 메인 메뉴 Remote Play 아래에 **Online Versus** 버튼이 생깁니다.
+
+백신이 `winhttp.dll`을 경고할 수 있습니다. 모드를 불러오는 오픈소스 로더
+[UnityDoorstop](https://github.com/NeighTools/UnityDoorstop)입니다.
+
+### 대전
+
+1. **방장:** Online Versus > Invite Friend를 누르고 Steam 초대 창에서 친구를 고릅니다.
+2. **친구:** Steam 알림이나 오버레이(Shift+Tab)에서 초대를 수락합니다. 친구 목록에서 방장을
+   우클릭해 게임 참가를 눌러도 됩니다.
+3. 방장 게임에 대전 규칙 화면이 뜹니다. 방장이 무기 종류를 고르면 두 게임이 2인 캐릭터 선택으로
+   넘어갑니다. 방장은 왼쪽 커서, 친구는 오른쪽 커서를 움직입니다.
+4. 둘 다 고르고 방장이 스테이지를 고르면 두 게임이 같은 경기를 불러옵니다.
+
+한쪽이 일시정지하면 둘 다 멈추고, 한쪽이 메인 메뉴로 나가거나 로비를 나가거나 게임을 끄면
+세션이 끝납니다.
+
+### 키
+
+| 키 | 기능 |
+|---|---|
+| F6 | 친구: 옆걸음(위/아래) 방향이 반대로 느껴질 때 뒤집기 |
+| F7 | 디버그 화면(연결 상태, 입력, 최근 기록) |
+| Home | 친구: 렌더 직전 자세 반영 끄기/켜기 (기본 켜짐) |
+
+조작은 각자 게임의 Options > Rebind Controls 설정을 그대로 씁니다.
+
+### 화면 표시
+
+온라인 대전 중 오른쪽 위에 다음이 표시됩니다.
+
+- **FPS**: 내 게임의 프레임
+- **PING**: Steam을 거친 상대와의 왕복 시간(ms)
+- **LOSS**: 잃어버린 패킷 비율(%)
+- **INPUT**(친구) / **P2 INPUT**(방장): 친구의 입력이 오프라인보다 얼마나 늦게 친구 화면에 반영되는지
+
+FPS 50 미만, 핑 120ms 초과, 손실 3% 이상이면 주황색으로 바뀝니다.
+
+### 문제 해결
+
+| 증상 | 해결 |
+|---|---|
+| Online Versus 버튼이 없음 | 파일이 `Hellish Quart.exe` 옆에 없거나 다른 모드 로더가 `winhttp.dll`을 덮어썼습니다. 게임을 끄고 다시 압축을 풉니다. |
+| *Version mismatch* | 두 사람이 같은 릴리스를 설치합니다. |
+| 초대가 안 옴 | 게임의 Steam 오버레이가 켜져 있는지, Steam 친구인지 확인합니다. 친구 목록에서 방장 우클릭 > 게임 참가도 됩니다. |
+| 백신이 `winhttp.dll`을 지움 | 복원하거나 예외로 등록합니다. 없으면 모드가 불러와지지 않습니다. |
+| 끊김, 큰 지연 | F7로 핑과 손실을 확인합니다. 유선 연결이 가장 효과적입니다. |
+
+### 다른 모드와 같이 쓰기
+
+HQ Online은 `winhttp.dll`(UnityDoorstop)로 불러옵니다. 자체 `winhttp.dll`을 쓰는 다른 모드나
+로더(예: BepInEx)와는 같이 설치할 수 없습니다. 한쪽이 다른 쪽을 덮어씁니다.
+
+### 개인정보
+
+두 게임은 경기에 필요한 것(입력, 자세, 타격, 씬 전환, 일시정지, 핑)만 주고받습니다. 다른 곳으로
+보내거나 수집하는 정보는 없습니다. 로그 파일(`HQOnline\hq-online.log`)에는 두 사람의 Steam 이름이
+들어가니 공개된 곳에 올릴 때 참고하세요.
+
+### 알려진 한계
+
+- 친구 쪽은 방장보다 핑 + 약 40ms 늦게 보입니다.
+- 선택 화면에서 고른 스킨이 친구 화면에는 기본 스킨으로 보일 수 있습니다.
+- 선택 화면에서 친구가 취소 키를 누르면 방장 게임이 메인 메뉴로 나갈 수 있습니다(게임의 2인 선택 화면 동작 그대로).
+- 캐릭터나 칼이 가끔 순간적으로 튈 수 있습니다.
+- 한 번에 친구 한 명만, 관전은 안 됩니다.
+
+### 지우기 / 문제 신고
+
+`winhttp.dll`, `doorstop_config.ini`, `.doorstop_version`, `HQOnline` 폴더를 지우면 원래 게임으로
+돌아갑니다. 문제가 생기면 게임을 끈 뒤 `HQOnline\hq-online.log`를 첨부해 이슈를 올려 주세요.
+
+### 가져가서 발전시켜 주세요
+
+포크, 수정, 새 기능 모두 환영합니다. 누구든 이 모드를 더 좋게 만들어 주길 바랍니다.
+동작 원리와 아이디어 목록은 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), 빌드와 테스트 방법은
+[CONTRIBUTING.md](CONTRIBUTING.md)에 있습니다.
+
+### 라이선스와 고지
+
+- 모드 자체의 코드와 문서: MIT ([LICENSE](LICENSE))
+- Hellish Quart는 Kubold의 것이며, MIT 라이선스는 게임에 대해 어떤 권리도 주지 않습니다.
+  포크하거나 다시 배포하는 분께 드리는 부탁을 포함한 전체 내용은 [NOTICE.md](NOTICE.md)에 있습니다.
+- 릴리스 zip에 들어 있는 UnityDoorstop(LGPL-2.1): [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)

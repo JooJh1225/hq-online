@@ -1,0 +1,112 @@
+# How HQ Online works
+
+A map of the code for anyone who wants to fix or extend it. Each source file also starts with a
+comment that explains its part in more detail; read those next.
+
+## The game, as far as the mod is concerned
+
+- Unity (Mono), fixed physics step of 60 Hz. The build strips `mscorlib`/`System`, so BepInEx,
+  Harmony and MonoMod do not work. The mod uses no method patching at all.
+- Game logic lives mostly in **PlayMaker FSMs**: menus, character select, fighters' input, hit
+  detection, round flow, pause. The mod works by reading and changing those FSMs at runtime
+  (replacing `FsmState.Actions`, removing transitions, `Fsm.SetState`, `SendEvent`).
+- Input comes from **Rewired** through Rewired's PlayMaker actions.
+- Fighters are **PuppetMaster** ragdolls; their pose is the transforms plus 15 muscle bodies.
+- Match settings (characters, skins, stage, rules) are PlayMaker **global variables**.
+
+## Loading
+
+`winhttp.dll` (UnityDoorstop) runs `Doorstop.Entrypoint.Start()` in `HQOnline.dll` when Mono
+starts (`Loader.cs`). It waits for the game's assemblies and the first scene, then creates the
+`Plugin` GameObject. Logging (`Boot.Log`) goes to `<game>/HQOnline/hq-online.log` from a background
+thread.
+
+## Netcode model
+
+**Host-authoritative mirror**, not lockstep or rollback:
+
+- The **host** runs the real fight. P1 reads the host's own controller; P2 reads the friend's
+  input as it arrives (`NetInput` → `InputSwap`).
+- After every physics step the host sends a **snapshot** (`Msg.Snap`, unreliable): both fighters'
+  inputs, root/puppet/target transforms and muscle bodies, about 680 bytes.
+- The **guest** does not simulate the fight. It plays the snapshots back a little behind the
+  newest one (an adaptive buffer of a fraction of a step to a few steps), interpolates between
+  them, briefly extrapolates when one is late, and in `LateUpdate` places the pose for the exact
+  render time ("render-time pose").
+- Everything a hit causes (sounds, blood, deaths, flags, camera) comes from the hit detector FSMs.
+  The host taps every state those FSMs enter and sends it (`Msg.FsmEnter`, reliable); the guest's
+  copies have their transitions removed and are put into the same states (`FsmRemote`).
+- Score counters are only ever changed by the host; the guest's FSM actions that add to them are
+  removed and the host sends the values (`Msg.Score`).
+- Round start: both games stall 1–2 s when a round loads. Each side freezes once its load has
+  settled; the guest sends `Ready`, the host answers `Go`, and both start together.
+
+The guest sees the fight about ping + 40 ms after the host.
+
+## Messages
+
+Steam `SteamNetworkingMessages`, channel 0 unreliable, channel 1 reliable. All ids are in
+`Msg` in `SteamLink.cs`. **Any change to a message's layout or meaning needs `Msg.Proto` raised**;
+both sides compare it in the hello and refuse to play on a mismatch.
+
+| Id | Name | Direction | Use |
+|---|---|---|---|
+| 1–4 | Ping, Pong, Hello, Bye | both | Round trip, version check, leaving |
+| 5 | Input | guest → host | The guest's controller state |
+| 6 | Setup | host → guest | Match globals; load the fight |
+| 7 | FightLoad | host → guest | (Re)load the fight scene for a new round |
+| 8 | MatchOver | host → guest | Back to the menu |
+| 9 | Snap | host → guest | Inputs + poses, every physics step |
+| 10–11 | FsmEnter, FsmFull | both | Hit detector FSM mirror |
+| 12 | Pick | guest → host | Character choice (separate-pick mode) |
+| 13–15 | SelOpen, SelEnter, SelClose | host → guest | Shared character select |
+| 16–18 | Pause, Quit, Note | both | Shared pause, leaving, on-screen notes |
+| 19 | Lat | guest → host | The guest's measured input delay |
+| 20 | Score | host → guest | Round, battle and score counters |
+| 21–22 | Ready, Go | both | Start barrier |
+
+## Source files
+
+| File | What it does |
+|---|---|
+| `Loader.cs` | Doorstop entry point, start-up, the log |
+| `Plugin.cs` | The MonoBehaviour: update order, F7 overlay, developer inspector (F8/F9/F10) |
+| `SteamLink.cs` | Lobby, invites, sessions, sending and receiving, connection stats |
+| `NetInput.cs` | Guest: reads and sends its controller. Host: holds it as P2's feed. Input delay measurement |
+| `InputSwap.cs` | Replaces the fighters' Rewired PlayMaker actions so a player can be fed from the network |
+| `Match.cs` | Match setup, scene loads, snapshots, the guest's playback, start barrier, score sync |
+| `FsmRemote.cs` | Mirrors FSM states from host to guest (hit detectors, select cursors) |
+| `Select.cs` | One character select screen for both players |
+| `Picker.cs` | Older mode: each player picks on their own select screen |
+| `PauseSync.cs` | One pause for both games |
+| `MenuButton.cs` | The Online Versus menu inside the game's main menu |
+| `Hud.cs` | FPS / ping / loss / input delay in the fight, in the game's font |
+| `Overlay.cs` | Text of the F7 debug overlay |
+| `FramePerf.cs` | Frame timing and long-frame logging |
+| `Keys.cs` | Optional own key bindings for online fights |
+
+## Finding your way in the game
+
+With `devkeys.txt` present in `<game>/HQOnline/`:
+
+- **F8** writes a dump of the running scene (objects, PuppetMaster rigs, Rewired actions, every
+  PlayMaker FSM with its states, actions and variables) to `<game>/HQOnline/out/`.
+- **F9** starts/stops recording every PlayMaker state change and input change.
+- **F10** drives P2 with a scripted input on one PC.
+
+Most features started with a dump of the scene involved and a recording of doing the thing
+offline. These outputs come from the game; keep them to yourself and out of the repository.
+
+## Ideas
+
+Things that would make online play better, roughly from small to large:
+
+- Rematch / back to character select from the end of a match, for both players.
+- Session score (wins per player) and player names on screen.
+- Stage choice for the friend too: alternate, random, or loser picks.
+- Character bans before the select (the select is one FSM state per character, so a pick can
+  be blocked by removing its `toPick` transitions).
+- Optional matching input delay for the host, so both players have the same delay.
+- Saving snapshots to a file to watch matches back (the guest's playback code can replay them).
+- Playing on the left side as the guest.
+- Spectators.
