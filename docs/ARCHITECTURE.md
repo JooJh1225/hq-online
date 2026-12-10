@@ -43,6 +43,20 @@ thread.
 
 The guest sees the fight about ping + 40 ms after the host.
 
+**Lobby, seats and watchers.** The lobby holds up to `SteamLink.MaxMembers`. The host's game
+always runs the fight; `Rotation.cs` decides who plays: two seats (P1, P2) and a waiting line,
+the host being a member like the others. On the host the input of each seat's member goes to its
+own feed (`NetInput.SeatFeed`), which InputSwap plugs into that fighter and cursor; the host's own
+controller drives whichever seat the host has (mirrored as P2), or none. Snapshots carry both
+seats' inputs and acks. A battle won with someone waiting: winner stays, the loser goes to the
+end of the line, the head of the line takes that side, and the host's game goes back to the
+character select (`Picker.DirectHost`); `Msg.Seats` tells everyone. `Peer` on the host is just
+the first member; when it leaves the next member takes that place. Every member's game runs the
+guest's mirror code (`Role` is `Guest`); `Watching` (no seat) makes its `Send` drop everything
+that drives the fight (input, ready, pause, quit, pick, notes), and the host drops those from any
+unseated member too. A member that joins late gets the current select screen or round sent to it
+alone (`SendOnly`).
+
 ## Messages
 
 Steam `SteamNetworkingMessages`, channel 0 unreliable, channel 1 reliable. All ids are in
@@ -51,7 +65,7 @@ both sides compare it in the hello and refuse to play on a mismatch.
 
 | Id | Name | Direction | Use |
 |---|---|---|---|
-| 1–4 | Ping, Pong, Hello, Bye | both | Round trip, version check, leaving |
+| 1–4 | Ping, Pong, Hello, Bye | both | Round trip, version check and seat (play/watch), leaving |
 | 5 | Input | guest → host | The guest's controller state |
 | 6 | Setup | host → guest | Match globals; load the fight |
 | 7 | FightLoad | host → guest | (Re)load the fight scene for a new round |
@@ -64,6 +78,8 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | 19 | Lat | guest → host | The guest's measured input delay |
 | 20 | Score | host → guest | Round, battle and score counters |
 | 21–22 | Ready, Go | both | Start barrier |
+| 23 | Seats | host → all | P1, P2, the waiting line and the spectators |
+| 24 | Want | member → host | Move me to the spectators (1) or the players (0) |
 
 ## Source files
 
@@ -77,9 +93,10 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | `Match.cs` | Match setup, scene loads, snapshots, the guest's playback, start barrier, score sync |
 | `FsmRemote.cs` | Mirrors FSM states from host to guest (hit detectors, select cursors) |
 | `Select.cs` | One character select screen for both players |
+| `Rotation.cs` | Seats, waiting line, spectators, winner stays |
 | `Picker.cs` | Older mode: each player picks on their own select screen |
 | `PauseSync.cs` | One pause for both games |
-| `MenuButton.cs` | The Online Versus menu inside the game's main menu |
+| `MenuButton.cs` | The Online Versus button and the lobby screen (a panel laid over the game's main menu) |
 | `Hud.cs` | FPS / ping / loss / input delay in the fight, in the game's font |
 | `Overlay.cs` | Text of the F7 debug overlay |
 | `FramePerf.cs` | Frame timing and long-frame logging |

@@ -13,7 +13,8 @@ Install: close the game and unzip everything into the game folder (Steam > right
 Quart > Manage > Browse local files), next to "Hellish Quart.exe". Start the game: an
 "Online Versus" button appears under Remote Play in the main menu.
 Both players need the same mod version and must be Steam friends.
-Host: Online Versus > Invite Friend. Friend: accept the Steam invite.
+Host: Online Versus (lobby screen) > Create Lobby > Invite Friend. Friend: accept the Steam invite. Host: Start Match.
+More friends can join the lobby (up to 8): two play, the rest wait in line and watch; winner stays.
 Keys: F6 flip sidestep direction, F7 debug overlay, Home (friend) render-time pose off/on.
 Uninstall: delete winhttp.dll, doorstop_config.ini, .doorstop_version and the HQOnline folder.
 Problems: send HQOnline\hq-online.log (close the game first).
@@ -24,7 +25,8 @@ winhttp.dll is UnityDoorstop 4.6.0 (NeighTools, LGPL-2.1) https://github.com/Nei
 "Hellish Quart.exe"가 있는 곳)에 그대로 풉니다. 게임을 켜면 메인 메뉴 Remote Play 아래에
 "Online Versus" 버튼이 생깁니다.
 두 사람 모두 같은 버전의 모드를 설치하고 Steam 친구여야 합니다.
-방장: Online Versus > Invite Friend. 손님: Steam 초대 수락.
+방장: Online Versus(로비 화면) > Create Lobby > Invite Friend. 손님: Steam 초대 수락. 방장: Start Match.
+친구를 더 초대할 수 있습니다(최대 8명): 두 명이 대전하고 나머지는 줄 서서 관전, 이긴 사람이 남습니다.
 키: F6 옆걸음 방향 뒤집기, F7 디버그 화면, Home(손님) 렌더 직전 자세 끄기/켜기.
 지우기: winhttp.dll, doorstop_config.ini, .doorstop_version, HQOnline 폴더를 지웁니다.
 문제 신고: 게임을 끈 뒤 HQOnline\hq-online.log를 보내 주세요.

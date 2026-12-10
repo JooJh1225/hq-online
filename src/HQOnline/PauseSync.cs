@@ -162,6 +162,12 @@ namespace HQOnline
                 else if (want) resumeAt = -1f;
                 else Log("friend " + (want ? "paused" : "resumed") + "; pause here is in '" + st + "', left as it is");
             }
+            else if (type == Msg.Quit && net.Role == NetRole.Host && Rotation.Taking)
+            {
+                // Others are waiting: the lobby goes on. The player leaves the lobby next, and
+                // Rotation seats the next one and goes back to the character select.
+                Log(Rotation.Name(net, net.From) + " left the match from the pause menu: the next player takes the seat");
+            }
             else if (type == Msg.Quit && net.Role == NetRole.Host)
             {
                 Log("friend left the match from the pause menu: back to the main menu");

@@ -37,7 +37,9 @@ namespace HQOnline
             sb.Append("\nNet ").Append(net.Role).Append("  peer ").Append(net.Peer.IsValid() ? net.PeerName : "-")
               .Append("  proto ").Append(Msg.Proto).Append('/').Append(net.PeerProto)
               .Append("  ping ").Append(net.SteamPing >= 0 ? net.SteamPing + " ms" : "-")
-              .Append("  heard ").Append(net.LastHeard >= 0 ? (Time.realtimeSinceStartup - net.LastHeard).ToString("0.0") + " s ago" : "-");
+              .Append("  heard ").Append(net.LastHeard >= 0 ? (Time.realtimeSinceStartup - net.LastHeard).ToString("0.0") + " s ago" : "-")
+              .Append(net.Watching ? "  (watching)" : net.Role == NetRole.Host && net.WatcherNames.Length > 0 ? "  also here: " + net.WatcherNames : "")
+              .Append(Rotation.Text(net).Length > 0 ? "\nseats: " + Rotation.Text(net) : "");
             sb.Append("\n").Append(net.StatsLine());
             sb.Append("\nInput ");
             sb.Append("delay ").Append(net.Role == NetRole.Guest ? NetInput.LatAvg + " ms (max " + NetInput.LatMaxShown + ")" : NetInput.FriendLatAvg + " ms (max " + NetInput.FriendLatMax + ", friend's)").Append("  ");

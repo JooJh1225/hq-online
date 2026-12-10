@@ -14,10 +14,10 @@ own rules screen, two-player character select, characters and stages.
 
 | | |
 |---|---|
-| Mod version | 0.11.0 (beta) — see [CHANGELOG](CHANGELOG.md) |
+| Mod version | 0.12.0 (beta) — see [CHANGELOG](CHANGELOG.md) |
 | Tested game version | Hellish Quart Early Access v.2026.11.23.1 |
 | Platform | Windows, Steam version of the game |
-| Players | 2 (host + one friend) |
+| Players | 2 fighting, up to 6 more waiting and watching (winner stays) |
 
 ## Requirements
 
@@ -67,15 +67,41 @@ Some antivirus programs warn about `winhttp.dll`. It is the open-source
 
 ## Play
 
-1. **Host:** Online Versus > Invite Friend, then pick the friend in the Steam invite window.
-2. **Friend:** accept the invite from the Steam notification or overlay (Shift+Tab), or
-   right-click the host in the friends list > Join Game.
-3. The host's game opens the versus rules. After the host picks the weapon type, both games go
-   to the two-player character select. The host moves the left cursor, the friend the right one.
-4. Both pick, the host picks the stage, and both games load the fight.
+1. **Host:** **Online Versus** opens the lobby screen; press **Create Lobby** there.
+2. **Host:** **Invite Friend** opens the Steam invite window; invite as many friends as you like
+   (up to 8 in the lobby). Friends in the lobby can invite too.
+3. **Friend:** accept the invite from the Steam notification or overlay (Shift+Tab), or
+   right-click the host in the friends list > Join Game. The lobby screen opens and lists everyone:
+   who plays (P1, P2), who waits, ping and version. **Back** (or Esc, or B on a pad) returns to
+   the main menu without leaving the lobby; Online Lobby opens it again.
+4. **Host:** **Start Match** once a friend is connected. The host's game opens the versus rules;
+   after the host picks the weapon type, all games go to the two-player character select, where
+   each player moves their own cursor.
+5. Both pick, the host picks the stage, and all games load the fight.
 
-Pausing in either game pauses both. Leaving to the main menu, leaving the lobby or closing the
-game ends the session for both.
+Pausing in a player's game pauses everyone. When the host goes back to the main menu, everyone
+goes back with it and the lobby stays open: the host presses Start Match for the next one.
+Leave Lobby (or closing the game) takes you out; the host leaving closes the lobby for everyone.
+
+### Lobby: taking turns
+
+The host can invite more friends (up to 8 in the lobby). Two play, everyone else waits in line
+and **watches**: their game follows the character select and the fight, but their controller does
+nothing. People can join at any time, even in the middle of a round.
+
+When a battle is won and someone is waiting, the **winner stays**: the loser goes to the end of
+the line, the next in line takes the loser's side, and after a few seconds all games go back to
+the character select for the new pair. The host waits in line like everyone else; the host's
+game still runs every fight, so the host has to stay in the lobby (if the host leaves, the lobby
+closes for everyone). If a player leaves, the next in line takes the seat.
+
+The lobby screen has two lists: **Players** (P1, P2 and the waiting line) and **Spectators**, who
+only watch and never get a turn. Everyone joins Players; **Watch Instead** moves you to
+Spectators and **Join Players** puts you back at the end of the line. The host can also select
+any name to move that person to the other list. Someone in P1 or P2 can move only between
+matches, not during the character select or a fight. Start Match needs two players.
+
+The pair and the line are also shown with F7.
 
 ### Keys
 
@@ -128,7 +154,10 @@ it publicly.
 - Pressing cancel on the select screen as the friend can send the host back to the main menu
   (the game's own two-player select behaves this way).
 - Characters or swords may occasionally snap for a moment.
-- Only one friend at a time; no spectators.
+- In a lobby with more than two people, both players are about ping + 40 ms behind the host's
+  game when the host is not playing (the host's game runs the fight).
+- When the host is not playing, the host still has to press a button at the character select's
+  "press any button" prompt.
 
 ## Uninstall
 
@@ -147,7 +176,7 @@ and Python.
 
 ```
 bash build.sh                        # compiles against the game's own DLLs; installs into the game folder if it is closed
-python tools/pack-release.py 0.11.0  # needs loader/winhttp.dll, see loader/README.md
+python tools/pack-release.py 0.12.0  # needs loader/winhttp.dll, see loader/README.md
 ```
 
 Set `HQ_GAME` if the game is not in the default Steam folder. No game files are in this
@@ -184,10 +213,10 @@ Steam 친구와 **Hellish Quart** 온라인 대전을 하는 비공식 모드입
 
 | | |
 |---|---|
-| 모드 버전 | 0.11.0 (베타) — [변경 기록](CHANGELOG.md) |
+| 모드 버전 | 0.12.0 (베타) — [변경 기록](CHANGELOG.md) |
 | 시험한 게임 버전 | Hellish Quart Early Access v.2026.11.23.1 |
 | 환경 | Windows, Steam판 |
-| 인원 | 2명 (방장 + 친구 1명) |
+| 인원 | 대전 2명 + 대기·관전 최대 6명 (이긴 사람이 남음) |
 
 ### 필요 조건
 
@@ -234,15 +263,41 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 
 ### 대전
 
-1. **방장:** Online Versus > Invite Friend를 누르고 Steam 초대 창에서 친구를 고릅니다.
-2. **친구:** Steam 알림이나 오버레이(Shift+Tab)에서 초대를 수락합니다. 친구 목록에서 방장을
-   우클릭해 게임 참가를 눌러도 됩니다.
-3. 방장 게임에 대전 규칙 화면이 뜹니다. 방장이 무기 종류를 고르면 두 게임이 2인 캐릭터 선택으로
-   넘어갑니다. 방장은 왼쪽 커서, 친구는 오른쪽 커서를 움직입니다.
-4. 둘 다 고르고 방장이 스테이지를 고르면 두 게임이 같은 경기를 불러옵니다.
+1. **방장:** **Online Versus**를 누르면 로비 화면이 열립니다. 거기서 **Create Lobby**를 누릅니다.
+2. **방장:** **Invite Friend**를 누르면 Steam 초대 창이 열립니다. 원하는 만큼 초대합니다(로비 최대
+   8명). 로비에 들어온 친구도 초대할 수 있습니다.
+3. **친구:** Steam 알림이나 오버레이(Shift+Tab)에서 초대를 수락합니다. 친구 목록에서 방장을
+   우클릭해 게임 참가를 눌러도 됩니다. 로비 화면이 열리고 들어온 사람, 대전(P1, P2)·대기 순서, 핑과
+   버전이 보입니다. **Back**(또는 Esc, 패드 B)을 누르면 로비에 남은 채 메인 메뉴로 돌아가고, Online
+   Lobby를 누르면 다시 열립니다.
+4. **방장:** 친구가 연결되면 **Start Match**를 누릅니다. 방장 게임에 대전 규칙 화면이 뜨고, 무기
+   종류를 고르면 모든 게임이 2인 캐릭터 선택으로 넘어갑니다. 대전하는 두 사람이 각자 커서를
+   움직입니다.
+5. 둘 다 고르고 방장이 스테이지를 고르면 모든 게임이 같은 경기를 불러옵니다.
 
-한쪽이 일시정지하면 둘 다 멈추고, 한쪽이 메인 메뉴로 나가거나 로비를 나가거나 게임을 끄면
-세션이 끝납니다.
+대전 중인 사람이 일시정지하면 모두 멈춥니다. 방장이 메인 메뉴로 돌아가면 모두 따라 돌아가고 로비는
+그대로 남습니다. 다음 경기는 방장이 Start Match로 시작합니다. Leave Lobby를 누르거나 게임을 끄면
+로비에서 나가고, 방장이 나가면 모두의 로비가 닫힙니다.
+
+### 로비: 돌아가며 하기
+
+방장은 친구를 더 초대할 수 있습니다(로비 최대 8명). 두 명이 대전하고 나머지는 줄을 서서
+**관전**합니다. 관전자 게임은 캐릭터 선택과 경기를 따라 보여 주지만 조작은 경기에 영향을 주지
+않습니다. 라운드 도중에도 들어올 수 있습니다.
+
+배틀이 끝났을 때 기다리는 사람이 있으면 **이긴 사람이 남습니다.** 진 사람은 줄 맨 뒤로 가고, 줄
+맨 앞 사람이 진 사람 자리에 앉으며, 몇 초 뒤 모든 게임이 새 대전 상대로 캐릭터 선택에 돌아갑니다.
+방장도 다른 사람처럼 줄을 섭니다. 다만 모든 경기는 방장 게임에서 계산되므로 방장은 로비에 남아
+있어야 합니다(방장이 나가면 모두의 로비가 닫힙니다). 대전 중인 사람이 나가면 줄 맨 앞 사람이 그
+자리에 앉습니다.
+
+로비 화면에는 **Players**(대전: P1, P2와 대기 줄)와 **Spectators**(관전: 구경만 하고 차례가 오지
+않음) 두 목록이 있습니다. 들어오면 모두 Players에 섭니다. **Watch Instead**를 누르면 관전으로,
+**Join Players**를 누르면 다시 대기 줄 맨 뒤로 갑니다. 방장은 이름을 눌러 그 사람을 다른 목록으로
+옮길 수도 있습니다. P1이나 P2에 앉은 사람은 경기와 경기 사이에만 옮길 수 있습니다(캐릭터 선택이나
+경기 중에는 안 됨). Start Match는 대전 쪽에 두 명이 있어야 됩니다.
+
+대전 상대와 줄은 Online Versus 패널과 F7에서 볼 수 있습니다.
 
 ### 키
 
@@ -292,7 +347,10 @@ HQ Online은 `winhttp.dll`(UnityDoorstop)로 불러옵니다. 자체 `winhttp.dl
 - 선택 화면에서 고른 스킨이 친구 화면에는 기본 스킨으로 보일 수 있습니다.
 - 선택 화면에서 친구가 취소 키를 누르면 방장 게임이 메인 메뉴로 나갈 수 있습니다(게임의 2인 선택 화면 동작 그대로).
 - 캐릭터나 칼이 가끔 순간적으로 튈 수 있습니다.
-- 한 번에 친구 한 명만, 관전은 안 됩니다.
+- 세 명 이상 로비에서 방장이 대전하지 않을 때는 두 선수 모두 방장 게임보다 핑 + 약 40 ms 늦게
+  봅니다(경기는 방장 게임에서 계산됩니다).
+- 방장이 대전하지 않을 때도 캐릭터 선택의 "아무 버튼이나 누르기" 화면에서는 방장이 버튼을 눌러야
+  합니다.
 
 ### 지우기 / 문제 신고
 

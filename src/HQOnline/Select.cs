@@ -34,7 +34,7 @@ namespace HQOnline
         static void Log(string s) { Boot.Log("[select] " + s); }
 
         public static bool Shared;   // host: the friend chose P2 on this screen (no separate pick is applied)
-        static bool linked, waitingShown, hostSession, guestOpening, guestHere;
+        static bool linked, waitingShown, hostSession, guestOpening, guestHere, followingHost;
         static float nextTry, nextSkip;
         static PlayMakerFSM assign;
         static readonly Wire tx = new Wire(64);
@@ -44,7 +44,7 @@ namespace HQOnline
         public static void OnSceneLoaded(SteamLink net, string name)
         {
             bool wasGuestHere = guestHere;
-            linked = false; assign = null; guestHere = false; skips = 0;
+            linked = false; assign = null; guestHere = false; skips = 0; hostP1 = hostP2 = null;
             if (waitingShown || wasGuestHere) { waitingShown = false; if (Plugin.Inst != null) Plugin.Inst.Say("", 0f); }
             bool host = Online(net) && net.Role == NetRole.Host;
             if (name == Scene)
@@ -57,10 +57,39 @@ namespace HQOnline
             else if (name == MenuScene && hostSession)
             {
                 hostSession = false;
-                if (host) { Send(net, Msg.SelClose); Log("back in the main menu: told the friend"); net.EndSession("left the character select"); }
+                if (host) { Send(net, Msg.SelClose); Log("back in the main menu: told the others; the lobby stays open"); }
             }
-            else if (name == MenuScene && wasGuestHere && Online(net) && net.Role == NetRole.Guest && !Match.GuestInMatch)
+            // Left the character select on its own (not following the host): out of the lobby.
+            else if (name == MenuScene && wasGuestHere && !followingHost && Online(net) && net.Role == NetRole.Guest && !Match.GuestInMatch)
                 net.EndSession("left the character select");
+            followingHost = false;
+        }
+
+        // Host: a watcher joined while this screen is open: open it there too.
+        public static void WatcherJoined(SteamLink net, Steamworks.CSteamID who)
+        {
+            if (!hostSession || !Online(net) || net.Role != NetRole.Host || SceneManager.GetActiveScene().name != Scene) return;
+            net.SendOnly(who, () => Send(net, Msg.SelOpen));
+            Log("a watcher joined: told it to open the character select");
+        }
+
+        static PlayMakerFSM hostP1, hostP2;
+
+        // Host: each cursor reads its seat's player; the host's own seat reads the game's own
+        // input for P1 (as without the mod) or the host's feed for P2.
+        static void SetFeeds(SteamLink net)
+        {
+            int hs = Rotation.HostSeat(net);
+            InputSwap.Feeds[0] = hs == 0 ? null : NetInput.SeatFeed(0);
+            InputSwap.Feeds[1] = hs == 1 ? Match.HostLocal : NetInput.SeatFeed(1);
+        }
+
+        // Rotation: the seats changed while this screen is up.
+        public static void SeatsChanged(SteamLink net)
+        {
+            if (!linked || net.Role != NetRole.Host || !hostP1 || !hostP2 || SceneManager.GetActiveScene().name != Scene) return;
+            SetFeeds(net);
+            Log("seats changed on the character select: P1 " + Rotation.Name(net, Rotation.Seat[0]) + ", P2 " + Rotation.Name(net, Rotation.Seat[1]));
         }
 
         static void Send(SteamLink net, byte type)
@@ -76,7 +105,7 @@ namespace HQOnline
             string scene = SceneManager.GetActiveScene().name;
             if (type == Msg.SelClose)
             {
-                if (scene == Scene && !Match.GuestInMatch) { Log("host went back to the main menu: following"); SceneManager.LoadScene(MenuScene, LoadSceneMode.Single); }
+                if (scene == Scene && !Match.GuestInMatch) { Log("host went back to the main menu: following (still in the lobby)"); followingHost = true; SceneManager.LoadScene(MenuScene, LoadSceneMode.Single); }
                 return;
             }
             if (type != Msg.SelOpen) return;
@@ -135,12 +164,14 @@ namespace HQOnline
                     linked = true;
                     if (net.Role == NetRole.Host)
                     {
-                        int k = InputSwap.Apply(p2);
-                        InputSwap.Feeds[0] = null;
-                        InputSwap.Feeds[1] = NetInput.Feed;
+                        // Both cursors get feed-aware reads: which one the host's own controller
+                        // drives depends on its seat (Rotation), and can change on this screen.
+                        int k = InputSwap.Apply(p1) + InputSwap.Apply(p2);
+                        hostP1 = p1; hostP2 = p2;
+                        SetFeeds(net);
                         Shared = true;
                         FsmRemote.HostLinkSelect(net, p1, p2);
-                        Log("host: P2 cursor reads " + net.PeerName + "'s input (" + k + " reads swapped; P1 in " + p1.ActiveStateName + ", P2 in " + p2.ActiveStateName + ")");
+                        Log("host: cursors P1 " + Rotation.Name(net, Rotation.Seat[0]) + ", P2 " + Rotation.Name(net, Rotation.Seat[1]) + " (" + k + " reads swapped; P1 in " + p1.ActiveStateName + ", P2 in " + p2.ActiveStateName + ")");
                     }
                     else
                     {
@@ -160,6 +191,7 @@ namespace HQOnline
                 }
             }
 
+            if (linked && net.Role == NetRole.Host && Rotation.HostSeat(net) == 1) Match.SampleHostLocal(net);
             if (linked && net.Role == NetRole.Guest)
             {
                 FsmRemote.GuestPump(false, 0f);

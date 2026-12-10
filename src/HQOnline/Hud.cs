@@ -73,6 +73,8 @@ namespace HQOnline
             // INPUT: on the guest its own measured delay; on the host the guest's, as reported.
             int inp = net.Role == NetRole.Guest ? NetInput.LatAvg : (Time.realtimeSinceStartup - NetInput.FriendLatAt < 3f ? NetInput.FriendLatAvg : -1);
             string inpText = inp >= 0 ? "    " + (net.Role == NetRole.Guest ? "INPUT " : "P2 INPUT ") + inp + " ms" : "";
+            if (net.Watching || (net.Role == NetRole.Host && Rotation.HostSeat(net) < 0)) inpText = "    WATCHING";
+            if (Rotation.Line.Count > 0) inpText += "    " + Rotation.Line.Count + " WAITING";
             text.text = "FPS " + fps + "    PING " + pingText + "    LOSS " + Mathf.RoundToInt(loss * 100f) + "%" + inpText;
             text.color = fps < 50 || ping > 120 || loss >= 0.03f ? new Color(1f, 0.75f, 0.4f, 0.95f) : new Color(1f, 1f, 1f, 0.9f);
         }

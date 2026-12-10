@@ -61,7 +61,9 @@ namespace HQOnline
                 if (drive >= 0f) { drive = -1f; InputSwap.Feeds[1] = null; Info("P2 test drive stopped by scene load"); }
                 Note("scene loaded: " + s.name + " (" + m + ", build " + s.buildIndex + ")");
             };
-            Net.OnMessage = (type, r, ch) => { NetInput.OnMessage(Net, type, r); if (type >= Msg.SelOpen && type <= Msg.SelClose) Select.OnMessage(Net, type, r); else if (type >= Msg.Pause && type <= Msg.Note) PauseSync.OnMessage(Net, type, r); else Match.OnMessage(Net, type, r); };
+            Net.OnWatcherReady = who => { SafeRun(() => Select.WatcherJoined(Net, who), "watcher select"); SafeRun(() => Match.WatcherJoined(Net, who), "watcher match"); };
+            Net.Seated = Rotation.IsSeated;
+            Net.OnMessage = (type, r, ch) => { NetInput.OnMessage(Net, type, r); if (type == Msg.Seats || type == Msg.Want) Rotation.OnMessage(Net, type, r); else if (type >= Msg.SelOpen && type <= Msg.SelClose) Select.OnMessage(Net, type, r); else if (type >= Msg.Pause && type <= Msg.Note) PauseSync.OnMessage(Net, type, r); else Match.OnMessage(Net, type, r); };
             SafeRun(Net.Init, "steam init");
             Keys.Load();
             // Developer keys (F8 dump, F9 recording, F10 P2 test drive) are off in releases: F10
@@ -89,6 +91,7 @@ namespace HQOnline
         void UpdateMod()
         {
             SafeRun(Net.Pump, "net");
+            SafeRun(() => Rotation.Update(Net), "lobby seats");
             SafeRun(() => Hud.Update(Net), "hud");
             if (!netInputBroken)
             {

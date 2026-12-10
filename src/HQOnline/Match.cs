@@ -88,6 +88,7 @@ namespace HQOnline
             scoreCheckAt = Now + 0.05f;
             var g = FsmVariables.GlobalVariables;
             bool changed = !scoreSent;
+            int wasLeft = sentScore[2], wasRight = sentScore[3];
             for (int i = 0; i < ScoreGlobals.Length; i++)
             {
                 var v = g.FindFsmInt(ScoreGlobals[i].Substring(2));
@@ -95,6 +96,8 @@ namespace HQOnline
                 if (x != sentScore[i]) { sentScore[i] = x; changed = true; }
             }
             if (!changed) return;
+            if (sentScore[2] == wasLeft + 1) Rotation.BattleWon(net, 0);
+            else if (sentScore[3] == wasRight + 1) Rotation.BattleWon(net, 1);
             scoreSent = true;
             tx.Reset(); tx.U8(Msg.Score); WriteGlobals(ScoreGlobals);
             net.Send(tx, 1, true);
@@ -216,7 +219,7 @@ namespace HQOnline
             else if (hostInMatch)
             {
                 hostInMatch = false; hostFightScene = null;
-                if (IsHost(net)) { tx.Reset(); tx.U8(Msg.MatchOver); net.Send(tx, 1, true); Log("sent match over (" + name + ")"); if (name == MenuScene) net.EndSession("back to the main menu"); }
+                if (IsHost(net)) { tx.Reset(); tx.U8(Msg.MatchOver); net.Send(tx, 1, true); Log("sent match over (" + name + ")" + (name == MenuScene ? "; the lobby stays open" : "")); }
             }
         }
 
@@ -235,6 +238,22 @@ namespace HQOnline
             net.Send(tx, 1, true);
             lastSentSeq = Math.Max(lastSentSeq, seq);
             Log("sent setup (round seq " + seq + "): " + GS("FighterLeftResource") + " vs " + GS("FighterRightResource") + " -> " + GS("NewLevelName"));
+        }
+
+        // Host: a watcher's game is up (its Hello arrived). If a round is running, send it this
+        // round only (Setup, and Go when the round has started), then the hit detector state and
+        // score for everyone (harmless for those who have them).
+        public static void WatcherJoined(SteamLink net, Steamworks.CSteamID who)
+        {
+            if (!IsHost(net) || !hostInMatch || hostFightScene == null || Active != hostFightScene) return;
+            net.SendOnly(who, () =>
+            {
+                SendSetup(net, hostSeq);
+                if (hostBarrier == 2) { tx.Reset(); tx.U8(Msg.Go); tx.U32(hostSeq); net.Send(tx, 1, true); }
+            });
+            FsmRemote.HostResendFull();
+            scoreSent = false;
+            Log("a watcher joined during round " + hostSeq + ": sent it this round");
         }
 
         static void SendFightLoad(SteamLink net, uint seq, string why)
@@ -349,10 +368,9 @@ namespace HQOnline
                 if (online)
                 {
                     Application.runInBackground = true;
-                    SendPick(net);
-                    Picker.Begin(net);
+                    SendPick(net);   // the host starts the match from the lobby screen (MenuButton)
                     // Friend joined while the host is already fighting: bring them into this round.
-                    if (net.Role == NetRole.Host && hostInMatch && hostFightScene != null && Active == hostFightScene) { SendSetup(net, hostSeq); FsmRemote.HostResendFull(); }
+                    if (net.Role == NetRole.Host && hostInMatch && hostFightScene != null && Active == hostFightScene) { net.SendOnly(net.Peer, () => SendSetup(net, hostSeq)); FsmRemote.HostResendFull(); }
                 }
                 else { StopAll(); FriendPick = ""; }
             }
@@ -361,7 +379,7 @@ namespace HQOnline
             {
                 HostLink(net);
                 HostBarrier(net);
-                if (hostLinked) { hostSample.Sample(HostLocal); HostScore(net); }
+                if (hostLinked) { SampleHostLocal(net); HostScore(net); }
             }
             else if (net.Role == NetRole.Guest)
             {
@@ -421,6 +439,15 @@ namespace HQOnline
         static uint tick;
         public static bool HostLinked { get { return hostLinked; } }
         public static bool GuestInMatch { get { return guestInMatch; } }
+        public static bool HostInMatch { get { return hostInMatch; } }
+
+        // The host's own controller, for the seat it has (Rotation). As P2 it faces left: mirrored
+        // like a guest's. Seated nowhere: read anyway (nothing reads the feed then).
+        public static void SampleHostLocal(SteamLink net) { hostSample.Sample(HostLocal, Rotation.HostSeat(net) == 1); }
+
+        // What drives each seat on the host: the host's own controller or that seat's member.
+        static InputFeed SeatFeed(SteamLink net, int seat) { return Rotation.HostSeat(net) == seat ? HostLocal : NetInput.SeatFeed(seat); }
+        static InputSample SeatSample(SteamLink net, int seat) { return Rotation.HostSeat(net) == seat ? hostSample : NetInput.SeatLatest(seat); }
         public static bool Linked { get { return hostLinked || guestLinked; } }
         public static uint HostSeq { get { return hostSeq; } }
         public static uint HostTick { get { return tick; } }
@@ -438,8 +465,8 @@ namespace HQOnline
             foreach (var pf in InputSwap.FighterFsms(0)) k += InputSwap.Apply(pf);
             foreach (var pf in InputSwap.FighterFsms(1)) k += InputSwap.Apply(pf);
             HostLocal.Clear();
-            InputSwap.Feeds[0] = HostLocal;
-            InputSwap.Feeds[1] = NetInput.Feed;
+            InputSwap.Feeds[0] = SeatFeed(net, 0);
+            InputSwap.Feeds[1] = SeatFeed(net, 1);
             hf[0] = f0; hf[1] = f1; hostLinked = true; statsAt = Now + StatsEvery; ResetStats();
             NetInput.LogMapsOnce();
             foreach (var pf in PlayMakerFSM.FsmList)
@@ -449,7 +476,7 @@ namespace HQOnline
                 else if (pf.gameObject.name == "CameraBase" && pf.FsmName == "FSM") camFsm = pf;
             }
             FsmRemote.HostLink(net, f0.root, f1.root);
-            Log("host linked, round seq " + hostSeq + ": P1 = local keyboard/pad, P2 = " + net.PeerName + "; " + k + " reads swapped, muscles "
+            Log("host linked, round seq " + hostSeq + ": P1 = " + Rotation.Name(net, Rotation.Seat[0]) + ", P2 = " + Rotation.Name(net, Rotation.Seat[1]) + " (host plays " + (Rotation.HostSeat(net) < 0 ? "no seat" : "P" + (Rotation.HostSeat(net) + 1)) + "); " + k + " reads swapped, muscles "
                 + f0.rbs.Length + "/" + f1.rbs.Length + ", camera fsm " + (camFsm ? "found" : "MISSING") + ", spawn fsm " + (spawnFsm ? "found" : "MISSING"));
         }
 
@@ -474,9 +501,9 @@ namespace HQOnline
             // not "recover" from its own round end then. Up to 0.6 only fade-out/restart counted,
             // and the match-end camera states set off a needless reload on the guest.
             tx.U8((byte)(camState != null && camState.StartsWith("FollowFighters") ? 0 : 1));
-            tx.U32(NetInput.HostAck);   // newest friend input packet this step was played with
-            hostSample.Write(tx);
-            NetInput.Latest.Write(tx);
+            tx.U32(NetInput.AckFor(0)); tx.U32(NetInput.AckFor(1));   // newest input packet of each seat's player this step was played with
+            SeatSample(net, 0).Write(tx);
+            SeatSample(net, 1).Write(tx);
             tx.U8(2);
             WritePose(hf[0]); WritePose(hf[1]);
             if (net.Send(tx, 0, false)) snapCount++;
@@ -562,6 +589,7 @@ namespace HQOnline
         {
             if (net.Role == NetRole.Host && type == Msg.Pick)
             {
+                if (Rotation.SeatOf(net.From) != 1) return;   // the pick is for the P2 slot
                 string p = r.RStr() ?? "";
                 FriendPick = ValidPick(p) ? p : "";
                 Log("friend's character pick: " + (FriendPick.Length > 0 ? FriendPick : "(host chooses)"));
@@ -733,7 +761,8 @@ namespace HQOnline
             s.valid = false; s.tick = t;
             s.timeScale = r.RF32(); s.fixedDt = r.RF32();
             s.ending = r.RU8() != 0;
-            s.ack = r.RU32();
+            uint ack0 = r.RU32(), ack1 = r.RU32();
+            s.ack = Rotation.MySeat == 0 ? ack0 : ack1;
             s.in0.Read(r, null); s.in1.Read(r, null);
             int nf = r.RU8();
             for (int i = 0; i < nf; i++) ReadPose(r, i < 2 ? s.f[i] : scratch);
@@ -964,7 +993,14 @@ namespace HQOnline
         static float sceneAt, lastLongAt, bigStallAt;
         static int hostBarrier;            // 0 not yet, 1 frozen and waiting, 2 running
         static float hostWaitUntil, savedScale = 1f;
-        static uint readySeq;
+        static readonly uint[] readySeq = new uint[2];   // per seat
+        // Every seat played from another game has said Ready for this round.
+        static bool AllReady(SteamLink net)
+        {
+            for (int i = 0; i < 2; i++)
+                if (Rotation.HostSeat(net) != i && Rotation.Seat[i].IsValid() && readySeq[i] != hostSeq) return false;
+            return true;
+        }
         static bool guestHold, guestGo, readySent;
         static float guestHoldUntil;
         public static bool StartHold { get { return hostBarrier == 1 || guestHold; } }
@@ -993,19 +1029,19 @@ namespace HQOnline
             if (!hostLinked) return;
             if (hostBarrier == 0 && settled)
             {
-                if (readySeq == hostSeq) { hostBarrier = 2; SendGo(net, "the friend was ready first"); return; }
+                if (AllReady(net)) { hostBarrier = 2; SendGo(net, "the players were ready first"); return; }
                 savedScale = Time.timeScale > 0.05f ? Time.timeScale : 1f;
                 Time.timeScale = 0f; hostBarrier = 1; hostWaitUntil = Now + 5f;   // 3 s was short for the first round (0.10.2 test)
-                Log("round " + hostSeq + " ready here: holding it for " + net.PeerName);
+                Log("round " + hostSeq + " ready here: holding it for the players");
             }
             if (hostBarrier == 1)
             {
                 Time.timeScale = 0f;
-                bool ready = readySeq == hostSeq, late = Now >= hostWaitUntil;
+                bool ready = AllReady(net), late = Now >= hostWaitUntil;
                 if (ready || late)
                 {
                     Time.timeScale = savedScale; hostBarrier = 2;
-                    SendGo(net, ready ? "both ready" : "friend not ready after 5 s, starting anyway");
+                    SendGo(net, ready ? "all ready" : "a player not ready after 5 s, starting anyway");
                 }
             }
         }
@@ -1048,7 +1084,9 @@ namespace HQOnline
             uint seq = r.RU32();
             if (type == Msg.Ready && net.Role == NetRole.Host)
             {
-                readySeq = seq;
+                int st = Rotation.SeatOf(net.From);
+                if (st < 0) return;
+                readySeq[st] = seq;
                 // Joined mid-round, or the guest reloaded: the round is already running.
                 if (seq == hostSeq && hostBarrier == 2) SendGo(net, "friend joined a running round");
             }

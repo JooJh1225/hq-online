@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.12.0
+
+- Lobby for up to 8 with taking turns: two play, the others wait in line and watch. Winner stays:
+  after a battle the loser goes to the end of the line and the next one takes that side; all
+  games go back to the character select for the new pair. The host takes turns too (its game
+  still runs every fight). Watchers follow the character select and the fight and can join
+  mid-round; a player leaving gives the seat to the next in line.
+- Lobby first, on its own screen: Online Versus opens a full lobby screen in place of the main
+  menu (Create Lobby or Invite Friend, Start Match, Leave Lobby, Back; who is in the lobby with
+  seat or place in line, ping and version; who plays next). Back, Esc or B keeps the lobby.
+- Players and Spectators: the lobby screen lists both. Watch Instead / Join Players moves
+  yourself; the host can select any name to move that member. Spectators never get a turn;
+  a seated player moves only between matches. The match no longer starts by itself when a friend joins:
+  the host presses Start Match. Back in the main menu after a match the lobby stays open.
+- Received messages are checked for length; a damaged message is dropped on its own instead of
+  being read past its end.
+- HUD shows WATCHING and how many are waiting; the Online Versus panel and F7 show the pair and
+  the line.
+
+Network version: 12. Does not play with 0.11.x.
+
 ## 0.11.0 — first public beta
 
 Online versus for two players over Steam.

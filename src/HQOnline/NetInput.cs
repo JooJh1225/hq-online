@@ -167,7 +167,7 @@ namespace HQOnline
 
         public static void OnMessage(SteamLink net, byte type, Wire r)
         {
-            if (type == Msg.Input && net.Role == NetRole.Host) HostReceive(r);
+            if (type == Msg.Input && net.Role == NetRole.Host) HostReceive(net, r);
             else if (type == Msg.Lat && net.Role == NetRole.Host)
             {
                 FriendLatAvg = r.RU16(); FriendLatMax = r.RU16(); FriendLatAt = Now;
@@ -241,7 +241,8 @@ namespace HQOnline
 
         static void GuestUpdate(SteamLink net)
         {
-            bool edge = guestSample.Sample(null, true);
+            // P2 faces left: mirrored. A member playing P1 (Rotation) plays as the host's P1 would.
+            bool edge = guestSample.Sample(null, Rotation.MySeat != 0);
             bool change = !edge && Now - gLastSend >= MinChangeInterval && Changed();
             if (!edge && !change && Now < gNextSend) return;
             gNextSend = Now + SendInterval; gLastSend = Now;
@@ -313,43 +314,70 @@ namespace HQOnline
         }
 
         // ---------- host ----------
-        public static readonly InputFeed Feed = new InputFeed();   // what P2 reads on the host
-        public static readonly InputSample Latest = new InputSample();   // forwarded to the mirror
-        public static float LastInputAt = -1f;
-        static bool hostActive, haveFirst, stale;
-        static uint hSeq;
+        // One receiver per seat (Rotation): the member in that seat drives it. P2's is the one the
+        // two-player code always had (Feed, Latest).
+        sealed class Recv
+        {
+            public readonly InputFeed Feed = new InputFeed();
+            public readonly InputSample Latest = new InputSample();
+            public Steamworks.CSteamID Who = Steamworks.CSteamID.Nil;
+            public bool HaveFirst, Stale;
+            public uint Seq;
+            public float LastAt = -1f;
+            public void Clear() { HaveFirst = false; Stale = false; LastAt = -1f; Feed.Clear(); Latest.Forget(); }
+        }
+        static readonly Recv[] recv = { new Recv(), new Recv() };
+        public static InputFeed Feed { get { return recv[1].Feed; } }        // what P2 reads on the host
+        public static InputSample Latest { get { return recv[1].Latest; } }  // forwarded to the mirror
+        public static InputFeed SeatFeed(int seat) { return recv[seat].Feed; }
+        public static InputSample SeatLatest(int seat) { return recv[seat].Latest; }
+        public static float LastInputAt { get { return Math.Max(recv[0].LastAt, recv[1].LastAt); } }
+        static bool hostActive;
 
-        // Gaps in the friend's input stream longer than 0.25 s (the friend sends ~60 a second).
+        // Gaps in a player's input stream longer than 0.25 s (a player sends ~60 a second).
         public static int Gaps, Stops;
         public static float LongestGap;
+
+        // Rotation: someone else has this seat now.
+        public static void SeatChanged(int seat)
+        {
+            if (seat < 0 || seat > 1) return;
+            recv[seat].Clear(); recv[seat].Who = Steamworks.CSteamID.Nil;
+        }
 
         static void HostUpdate()
         {
             hostActive = true;
-            // No input for a while: stop P2 instead of letting it walk on with the last state.
-            if (haveFirst && !stale && Now - LastInputAt > 0.5f) { Feed.Clear(); stale = true; Stops++; }
+            // No input for a while: stop the fighter instead of letting it walk on with the last state.
+            foreach (var x in recv)
+                if (x.HaveFirst && !x.Stale && Now - x.LastAt > 0.5f) { x.Feed.Clear(); x.Stale = true; Stops++; }
         }
 
         static void HostStop(string why)
         {
-            hostActive = false; haveFirst = false; stale = false; LastInputAt = -1f;
-            Feed.Clear(); Latest.Forget();
+            hostActive = false;
+            foreach (var x in recv) { x.Clear(); x.Who = Steamworks.CSteamID.Nil; }
             Boot.Log("[net] friend input stopped (" + why + ")");
         }
 
-        public static uint HostAck { get { return haveFirst ? hSeq : 0; } }
+        public static uint HostAck { get { return AckFor(1); } }
+        public static uint AckFor(int seat) { var x = recv[seat]; return x.HaveFirst ? x.Seq : 0; }
 
-        static void HostReceive(Wire r)
+        static void HostReceive(SteamLink net, Wire r)
         {
+            int seat = Rotation.SeatOf(net.From);
+            if (seat < 0 || seat == Rotation.HostSeat(net)) return;
+            var x = recv[seat];
+            if (x.Who != net.From) { x.Clear(); x.Who = net.From; }
             uint s = r.RU32();
-            // Drop late/duplicate packets; accept a big jump back as the friend's game restarting.
-            if (haveFirst) { int d = (int)(s - hSeq); if (d <= 0 && d > -1000) return; }
+            // Drop late/duplicate packets; accept a big jump back as the player's game restarting.
+            if (x.HaveFirst) { int d = (int)(s - x.Seq); if (d <= 0 && d > -1000) return; }
             int n = r.RU8();
             if (n != InputSample.N || r.Left < InputSample.Bytes) return;
-            Latest.Read(r, Feed);
-            if (!haveFirst) Boot.Log("[net] first input from friend");
-            else { float gap = Now - LastInputAt; if (gap > 0.25f) { Gaps++; if (gap > LongestGap) LongestGap = gap; } }
-            haveFirst = true; stale = false; hSeq = s; LastInputAt = Now; recvCount++;
+            x.Latest.Read(r, x.Feed);
+            if (!x.HaveFirst) Boot.Log("[net] first input from " + Rotation.Name(net, net.From) + " (P" + (seat + 1) + ")");
+            else { float gap = Now - x.LastAt; if (gap > 0.25f) { Gaps++; if (gap > LongestGap) LongestGap = gap; } }
+            x.HaveFirst = true; x.Stale = false; x.Seq = s; x.LastAt = Now; recvCount++;
         }
     }
 }

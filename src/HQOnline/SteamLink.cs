@@ -1,6 +1,11 @@
-// Steam lobby + peer-to-peer messages between the two players.
+// Steam lobby + peer-to-peer messages between the players.
 //
-// The host creates a friends-only lobby for 2 and invites through the Steam overlay. The friend
+// The host creates a friends-only lobby (up to MaxMembers) and invites through the Steam overlay.
+// The host's game always runs the fight. Who plays P1 and P2 is decided by Lobby.cs (seats, a
+// waiting line, winner stays); everyone else watches: the same mirror as a player's game, but
+// nothing it sends changes the fight. On the host, Peer is just the first member (the one the
+// connection numbers are about); when it leaves and others are still there, the next one takes
+// its place instead of the lobby closing. The friend
 // accepts in the overlay: if the game is running Steam raises GameLobbyJoinRequested_t, otherwise it
 // launches the game with "+connect_lobby <id>". Once both are in the lobby, each side talks to the
 // other member with SteamNetworkingMessages (no ports to open; Steam relays when needed).
@@ -35,7 +40,9 @@ namespace HQOnline
         public const byte Score = 20;     // host -> guest, channel 1: the round/battle/score counters, on every change
         public const byte Ready = 21;     // guest -> host, channel 1: U32 round seq; past its load stall, frozen, waiting
         public const byte Go = 22;        // host -> guest, channel 1: U32 round seq; both start the round now
-        public const int Proto = 11;      // bump when the wire format changes (11: Ready/Go start barrier)
+        public const byte Seats = 23;     // host -> all, channel 1: P1, P2, the waiting line, the spectators (Steam ids, U32 low/high each)
+        public const byte Want = 24;      // member -> host, channel 1: U8 1 = move me to the spectators, 0 = to the players
+        public const int Proto = 12;      // bump when the wire format changes (11: Ready/Go start barrier; 12: lobby with watchers, seat in Hello)
     }
 
     // Little-endian writer/reader over a byte[]. The game's stripped mscorlib lacks
@@ -52,7 +59,7 @@ namespace HQOnline
         void Need(int n) { if (Pos + n > Buf.Length) Array.Resize(ref Buf, Math.Max(Buf.Length * 2, Pos + n)); }
         public void U8(byte v) { Need(1); Buf[Pos++] = v; }
         public void U16(ushort v) { Need(2); Buf[Pos++] = (byte)v; Buf[Pos++] = (byte)(v >> 8); }
-        public ushort RU16() { ushort v = (ushort)(Buf[Pos] | (Buf[Pos + 1] << 8)); Pos += 2; return v; }
+        public ushort RU16() { Take(2); ushort v = (ushort)(Buf[Pos] | (Buf[Pos + 1] << 8)); Pos += 2; return v; }
         public void U32(uint v) { Need(4); fixed (byte* p = &Buf[Pos]) *(uint*)p = v; Pos += 4; }
         public void F32(float v) { Need(4); fixed (byte* p = &Buf[Pos]) *(float*)p = v; Pos += 4; }
         public void F64(double v) { Need(8); fixed (byte* p = &Buf[Pos]) *(double*)p = v; Pos += 8; }
@@ -73,15 +80,19 @@ namespace HQOnline
         public void V16(Vector3 v, float scale) { I16(Pack(v.x, scale)); I16(Pack(v.y, scale)); I16(Pack(v.z, scale)); }
         static short Pack(float f, float scale) { return (short)Mathf.Clamp(Mathf.RoundToInt(f * scale), -32767, 32767); }
 
-        public byte RU8() { return Buf[Pos++]; }
-        public uint RU32() { uint v; fixed (byte* p = &Buf[Pos]) v = *(uint*)p; Pos += 4; return v; }
-        public float RF32() { float v; fixed (byte* p = &Buf[Pos]) v = *(float*)p; Pos += 4; return v; }
-        public double RF64() { double v; fixed (byte* p = &Buf[Pos]) v = *(double*)p; Pos += 8; return v; }
-        public short RI16() { short v; fixed (byte* p = &Buf[Pos]) v = *(short*)p; Pos += 2; return v; }
+        // Reading never goes past the message: a short or damaged message (or one from a modified
+        // game in a lobby) throws here, and Handle drops just that message.
+        void Take(int n) { if (Pos < 0 || Pos + n > (Len >= 0 ? Len : Buf.Length)) throw new IndexOutOfRangeException("message too short"); }
+        public byte RU8() { Take(1); return Buf[Pos++]; }
+        public uint RU32() { Take(4); uint v; fixed (byte* p = &Buf[Pos]) v = *(uint*)p; Pos += 4; return v; }
+        public float RF32() { Take(4); float v; fixed (byte* p = &Buf[Pos]) v = *(float*)p; Pos += 4; return v; }
+        public double RF64() { Take(8); double v; fixed (byte* p = &Buf[Pos]) v = *(double*)p; Pos += 8; return v; }
+        public short RI16() { Take(2); short v; fixed (byte* p = &Buf[Pos]) v = *(short*)p; Pos += 2; return v; }
         public string RStr()
         {
             int n = RI16();
-            var c = new char[Math.Max(0, n)];
+            if (n < 0 || n * 2 > Left) throw new IndexOutOfRangeException("bad string length");
+            var c = new char[n];
             for (int i = 0; i < c.Length; i++) c[i] = (char)(ushort)RI16();
             return new string(c);
         }
@@ -104,8 +115,59 @@ namespace HQOnline
         // until CloseSessionWithUser, which left both sides silent in the 0.3.0 test.
         const int SendUnreliable = 1 | 32, SendReliable = 9 | 32;
 
+        public const int MaxMembers = 8;   // host + opponent + up to 6 watchers
+
         public bool Ready;
         public string Status = "starting";
+        // This game is in someone else's lobby as a watcher (the host's Hello says so). Until that
+        // Hello arrives a joining game counts as a watcher, so it sends nothing that drives the fight.
+        public bool Watching;
+        public Action<CSteamID> OnWatcherReady;    // host: a watcher's Hello arrived (same version): bring it into what is on screen
+        public Func<CSteamID, bool> Seated;        // host: does this member play now (Lobby.cs)? Unseated members cannot drive the fight
+        public CSteamID From;                      // sender of the message being handled (OnMessage)
+        public CSteamID Self { get { return self; } }
+
+        // Host: the members whose game is up with the same version, in the order they joined.
+        public void ReadyMembers(System.Collections.Generic.List<CSteamID> into)
+        {
+            into.Clear();
+            if (Role != NetRole.Host) return;
+            if (Peer.IsValid() && PeerProto == Msg.Proto) into.Add(Peer);
+            foreach (var w in watchers) if (w.Proto == Msg.Proto) into.Add(w.Id);
+        }
+        public int MemberCount { get { return (Peer.IsValid() ? 1 : 0) + watchers.Count; } }
+
+        // The mod version a member said hello with: 0 while connecting, -1 when this game has no
+        // session with them (a guest only talks to the host).
+        public int ProtoOf(CSteamID id)
+        {
+            if (id == Peer) return PeerProto;
+            var w = FindWatcher(id);
+            return w != null ? w.Proto : -1;
+        }
+
+        // Steam's ping to a member we have a session with, -1 if unknown. Asked at most once a second each.
+        readonly System.Collections.Generic.Dictionary<ulong, System.Collections.Generic.KeyValuePair<float, int>> pings = new System.Collections.Generic.Dictionary<ulong, System.Collections.Generic.KeyValuePair<float, int>>();
+        public int PingTo(CSteamID id)
+        {
+            if (!Ready || !statsOk || ProtoOf(id) < 0) return -1;
+            if (id == Peer && SteamPing >= 0) return SteamPing;
+            float now = Time.realtimeSinceStartup;
+            System.Collections.Generic.KeyValuePair<float, int> c;
+            if (pings.TryGetValue(id.m_SteamID, out c) && now - c.Key < 1f) return c.Value;
+            int ms = -1;
+            try
+            {
+                var ident = Identity(id);
+                SteamNetConnectionInfo_t info;
+                SteamNetConnectionRealTimeStatus_t st;
+                if (SteamNetworkingMessages.GetSessionConnectionInfo(ref ident, out info, out st) == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connected)
+                    ms = st.m_nPing;
+            }
+            catch (Exception) { ms = -1; }
+            pings[id.m_SteamID] = new System.Collections.Generic.KeyValuePair<float, int>(now, ms);
+            return ms;
+        }
         public string Me = "";
         public NetRole Role = NetRole.None;
         public CSteamID Lobby = CSteamID.Nil;
@@ -131,6 +193,19 @@ namespace HQOnline
         bool broken;
         float nextPing, nextHello;
         bool joining;   // JoinLobby sent, LobbyEnter not arrived yet
+        int badMessages;
+
+        // Host: the lobby members other than the opponent.
+        sealed class Watcher { public CSteamID Id; public string Name = ""; public int Proto; public float NextHello; }
+        readonly System.Collections.Generic.List<Watcher> watchers = new System.Collections.Generic.List<Watcher>();
+        CSteamID only = CSteamID.Nil;   // host: while valid, Send goes to this member only (SendOnly)
+
+        public int WatcherCount { get { int n = 0; foreach (var w in watchers) if (w.Proto == Msg.Proto) n++; return n; } }
+        public string WatcherNames
+        {
+            get { var sb = new System.Text.StringBuilder(); foreach (var w in watchers) { if (sb.Length > 0) sb.Append(", "); sb.Append(w.Name); if (w.Proto != Msg.Proto) sb.Append(w.Proto == 0 ? " (connecting)" : " (other version)"); } return sb.ToString(); }
+        }
+        Watcher FindWatcher(CSteamID id) { foreach (var w in watchers) if (w.Id == id) return w; return null; }
         int sendFailures;
         public string LastSendError = "";
 
@@ -228,10 +303,20 @@ namespace HQOnline
         {
             if (!Ready) return;
             Leave();
-            crCreate.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, 2));
+            crCreate.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, MaxMembers));
             Status = "creating lobby...";
             Log("create lobby");
         }
+
+        // Everyone in the lobby (this game included), in Steam's order.
+        public void LobbyMembers(System.Collections.Generic.List<CSteamID> into)
+        {
+            into.Clear();
+            if (!Lobby.IsValid()) return;
+            int n = SteamMatchmaking.GetNumLobbyMembers(Lobby);
+            for (int i = 0; i < n; i++) { var m = SteamMatchmaking.GetLobbyMemberByIndex(Lobby, i); if (m.IsValid()) into.Add(m); }
+        }
+        public CSteamID LobbyOwner { get { return Lobby.IsValid() ? SteamMatchmaking.GetLobbyOwner(Lobby) : CSteamID.Nil; } }
 
         public void Invite()
         {
@@ -252,12 +337,13 @@ namespace HQOnline
 
         public void Leave()
         {
-            if (Peer.IsValid())
+            if (Peer.IsValid() || watchers.Count > 0)
             {
-                try { SendControl(Msg.Bye); } catch { }
-                var id = Identity(Peer);
-                SteamNetworkingMessages.CloseSessionWithUser(ref id);
+                try { SendControl(Msg.Bye); } catch { }   // the host's goes to everyone
+                if (Peer.IsValid()) { var id = Identity(Peer); SteamNetworkingMessages.CloseSessionWithUser(ref id); }
+                foreach (var w in watchers) { var wid = Identity(w.Id); SteamNetworkingMessages.CloseSessionWithUser(ref wid); }
             }
+            watchers.Clear(); Watching = false;
             if (Lobby.IsValid()) { SteamMatchmaking.LeaveLobby(Lobby); Log("left lobby " + Lobby); }
             Lobby = CSteamID.Nil; Peer = CSteamID.Nil; PeerName = ""; PeerProto = 0;
             Role = NetRole.None; RttMs = -1f; LastHeard = -1f; SteamPing = -1; route = "";
@@ -291,6 +377,19 @@ namespace HQOnline
             string name = PeerName;
             var id = Identity(Peer);
             SteamNetworkingMessages.CloseSessionWithUser(ref id);
+            if (Role == NetRole.Host && watchers.Count > 0)
+            {
+                // Others are still here: the lobby stays; the next member becomes Peer.
+                Watcher nx = watchers[0];
+                foreach (var x in watchers) if (x.Proto == Msg.Proto) { nx = x; break; }
+                watchers.Remove(nx);
+                Peer = nx.Id; PeerName = nx.Name; PeerProto = nx.Proto;
+                RttMs = -1f; LastHeard = Time.realtimeSinceStartup; SteamPing = -1; route = ""; nextHello = 0f;
+                Log(name + " " + why + "; " + PeerName + " is now the first member (" + watchers.Count + " others)");
+                if (Plugin.Inst != null) Plugin.Inst.Say(name + " left the lobby.", 4f);
+                UpdateStatus();
+                return;
+            }
             Peer = CSteamID.Nil;   // no Bye back
             Log(name + " " + why + ": leaving the lobby too");
             Leave();
@@ -303,8 +402,7 @@ namespace HQOnline
             if (ioFailure || r.m_eResult != EResult.k_EResultOK) { Status = "lobby failed: " + r.m_eResult; Log(Status); return; }
             Lobby = new CSteamID(r.m_ulSteamIDLobby);
             SteamMatchmaking.SetLobbyData(Lobby, "hqonline", Msg.Proto.ToString());
-            Log("lobby created " + Lobby);
-            SteamFriends.ActivateGameOverlayInviteDialog(Lobby);
+            Log("lobby created " + Lobby);   // friends are invited from the lobby screen (MenuButton)
         }
 
         void OnJoinRequested(GameLobbyJoinRequested_t r)
@@ -320,6 +418,7 @@ namespace HQOnline
             if (r.m_EChatRoomEnterResponse != 1) { Status = "could not enter lobby (" + r.m_EChatRoomEnterResponse + ")"; Log(Status); return; }
             Lobby = new CSteamID(r.m_ulSteamIDLobby);
             Role = SteamMatchmaking.GetLobbyOwner(Lobby) == self ? NetRole.Host : NetRole.Guest;
+            Watching = Role == NetRole.Guest;   // until the host's Hello gives this game its seat
             Log("entered lobby " + Lobby + " as " + Role);
             RefreshPeer();
         }
@@ -330,41 +429,95 @@ namespace HQOnline
             RefreshPeer();
         }
 
+        // Host: the first member is the opponent (Peer), the others watch. Member: Peer is the
+        // lobby owner. The opponent or the host leaving closes the lobby for everyone (Leave sends
+        // Bye to all); a watcher leaving only takes it off the list.
         void RefreshPeer()
         {
-            var found = CSteamID.Nil;
+            var members = new System.Collections.Generic.List<CSteamID>();
             int n = SteamMatchmaking.GetNumLobbyMembers(Lobby);
             for (int i = 0; i < n; i++)
             {
                 var m = SteamMatchmaking.GetLobbyMemberByIndex(Lobby, i);
-                if (m != self) { found = m; break; }
+                if (m != self && m.IsValid()) members.Add(m);
             }
-            if (found == Peer) { UpdateStatus(); return; }
-            if (!found.IsValid() && Peer.IsValid()) { PeerGone("left the lobby"); return; }
-            Peer = found;
-            PeerName = Peer.IsValid() ? SteamFriends.GetFriendPersonaName(Peer) : "";
-            PeerProto = 0; RttMs = -1f; LastHeard = -1f; SteamPing = -1; route = "";
-            Log(Peer.IsValid() ? "peer " + PeerName + " " + Peer : "peer left");
-            if (Peer.IsValid()) SendHello();
+            if (Role == NetRole.Host)
+            {
+                if (Peer.IsValid() && !members.Contains(Peer)) { PeerGone("left the lobby"); if (!Lobby.IsValid() || Role != NetRole.Host) return; }
+                for (int i = watchers.Count - 1; i >= 0; i--)
+                    if (!members.Contains(watchers[i].Id)) RemoveWatcher(watchers[i], "left the lobby");
+                if (!Peer.IsValid() && members.Count > 0) SetPeer(members[0]);
+                foreach (var m in members) if (m != Peer && FindWatcher(m) == null) AddWatcher(m);
+            }
+            else
+            {
+                var owner = SteamMatchmaking.GetLobbyOwner(Lobby);
+                if (Peer.IsValid() && (!members.Contains(Peer) || owner != Peer)) { PeerGone("left the lobby"); return; }
+                if (!Peer.IsValid() && owner.IsValid() && owner != self) SetPeer(owner);
+            }
             UpdateStatus();
         }
 
-        // Hello is resent every second until the peer's Hello arrives (the first one can be lost
-        // while the session is still being set up). It carries "got yours" so the side that has
-        // not heard back yet gets an answer.
+        void SetPeer(CSteamID id)
+        {
+            Peer = id;
+            PeerName = SteamFriends.GetFriendPersonaName(Peer);
+            PeerProto = 0; RttMs = -1f; LastHeard = -1f; SteamPing = -1; route = "";
+            Log("peer " + PeerName + " " + Peer + (Role == NetRole.Host ? " (opponent)" : " (host)"));
+            SendHello();
+        }
+
+        void AddWatcher(CSteamID id)
+        {
+            var w = new Watcher { Id = id, Name = SteamFriends.GetFriendPersonaName(id) };
+            watchers.Add(w);
+            Log(w.Name + " " + id + " joined the lobby to watch (" + watchers.Count + " watching)");
+            if (Plugin.Inst != null) Plugin.Inst.Say(w.Name + " joined to watch.", 4f);
+            SendHelloTo(w);
+        }
+
+        void RemoveWatcher(Watcher w, string why)
+        {
+            watchers.Remove(w);
+            var id = Identity(w.Id);
+            SteamNetworkingMessages.CloseSessionWithUser(ref id);
+            Log("watcher " + w.Name + " " + why + " (" + watchers.Count + " watching)");
+            if (Plugin.Inst != null) Plugin.Inst.Say(w.Name + " stopped watching.", 4f);
+            UpdateStatus();
+        }
+
+        // Hello is resent every second until the other side's Hello arrives (the first one can be
+        // lost while the session is still being set up). It carries "got yours" so the side that
+        // has not heard back yet gets an answer, and from the host the member's seat (1 = watch).
         void SendHello()
         {
             nextHello = Time.realtimeSinceStartup + 1f;
-            tx.Reset(); tx.U8(Msg.Hello); tx.U32(Msg.Proto); tx.U8((byte)Role); tx.U8((byte)(PeerProto != 0 ? 1 : 0));
-            Send(tx, 1, true);
+            tx.Reset(); tx.U8(Msg.Hello); tx.U32(Msg.Proto); tx.U8((byte)Role); tx.U8((byte)(PeerProto != 0 ? 1 : 0)); tx.U8(SeatByte(Peer));
+            SendTo(Peer, tx, 1, true);
+        }
+
+        byte SeatByte(CSteamID id)
+        {
+            if (Role != NetRole.Host) return 0;
+            if (Seated != null) return (byte)(Seated(id) ? 0 : 1);
+            return (byte)(id == Peer ? 0 : 1);
+        }
+
+        void SendHelloTo(Watcher w)
+        {
+            w.NextHello = Time.realtimeSinceStartup + 1f;
+            tx.Reset(); tx.U8(Msg.Hello); tx.U32(Msg.Proto); tx.U8((byte)Role); tx.U8((byte)(w.Proto != 0 ? 1 : 0)); tx.U8(SeatByte(w.Id));
+            SendTo(w.Id, tx, 1, true);
         }
 
         void UpdateStatus()
         {
             if (!Lobby.IsValid()) { Status = "ready"; return; }
+            int w = WatcherCount;
             Status = !Peer.IsValid() ? "lobby open, waiting for a friend"
                 : PeerProto == 0 ? "connecting to " + PeerName + "..."
-                : (Role == NetRole.Host ? "hosting " : "joined ") + PeerName;
+                : Role == NetRole.Host ? "hosting " + PeerName + (w > 0 ? ", " + w + " watching" : "")
+                : Watching ? "watching " + PeerName + "'s lobby" : "joined " + PeerName;
         }
 
         // ---------- messages ----------
@@ -387,6 +540,7 @@ namespace HQOnline
             var id = r.m_info.m_identityRemote;
             SteamNetworkingMessages.CloseSessionWithUser(ref id);
             if (id.GetSteamID() == Peer) { PeerProto = 0; RttMs = -1f; SteamPing = -1; route = ""; nextHello = 0f; UpdateStatus(); }
+            else { var w = FindWatcher(id.GetSteamID()); if (w != null) { w.Proto = 0; w.NextHello = 0f; } }
         }
 
         bool IsLobbyMember(CSteamID who)
@@ -404,10 +558,43 @@ namespace HQOnline
             return i;
         }
 
+        // What a watcher's game must never send: it would drive or stop the fight. Blocked here and
+        // dropped again by the host (Handle).
+        static bool DrivesTheFight(byte type)
+        {
+            return type == Msg.Input || type == Msg.Lat || type == Msg.Ready || type == Msg.Pick
+                || type == Msg.Quit || type == Msg.Pause || type == Msg.Note;
+        }
+
+        // Host: to the opponent and every watcher with the same version (or only to one member,
+        // inside SendOnly). Member: to the host. The result is whether the opponent/host got it.
         public bool Send(Wire w, int channel, bool reliable)
         {
-            if (!Peer.IsValid() || w.Pos == 0) return false;
-            var id = Identity(Peer);
+            if (w.Pos == 0) return false;
+            if (Role == NetRole.Host)
+            {
+                if (only.IsValid()) return SendTo(only, w, channel, reliable);
+                bool ok = Peer.IsValid() && SendTo(Peer, w, channel, reliable);
+                foreach (var x in watchers) if (x.Proto == Msg.Proto) SendTo(x.Id, w, channel, reliable);
+                return ok;
+            }
+            if (!Peer.IsValid()) return false;
+            if (Watching && DrivesTheFight(w.Buf[0])) return false;
+            return SendTo(Peer, w, channel, reliable);
+        }
+
+        // Host: run send() with every Send going to `to` only (a watcher who joined late).
+        public void SendOnly(CSteamID to, Action send)
+        {
+            only = to;
+            try { send(); }
+            finally { only = CSteamID.Nil; }
+        }
+
+        bool SendTo(CSteamID to, Wire w, int channel, bool reliable)
+        {
+            if (!to.IsValid() || w.Pos == 0) return false;
+            var id = Identity(to);
             EResult r;
             fixed (byte* p = w.Buf) r = SteamNetworkingMessages.SendMessageToUser(ref id, (IntPtr)p, (uint)w.Pos, reliable ? SendReliable : SendUnreliable, channel);
             if (r == EResult.k_EResultOK) { sendFailures = 0; LastSendError = ""; return true; }
@@ -461,6 +648,7 @@ namespace HQOnline
                 return;
             }
             if (Peer.IsValid() && PeerProto == 0 && Time.realtimeSinceStartup >= nextHello) SendHello();
+            foreach (var x in watchers) if (x.Proto == 0 && Time.realtimeSinceStartup >= x.NextHello) SendHelloTo(x);
             if (statsOk && Peer.IsValid() && Time.realtimeSinceStartup >= nextStats) PollStats();
             if (Peer.IsValid() && Time.realtimeSinceStartup >= nextPing)
             {
@@ -527,18 +715,26 @@ namespace HQOnline
             {
                 var m = SteamNetworkingMessage_t.FromIntPtr(ptr);
                 var from = m.m_identityPeer.GetSteamID();
-                if (from != Peer || m.m_cbSize <= 0) return;
+                if (m.m_cbSize <= 0) return;
+                Watcher wf = null;
+                if (from != Peer)
+                {
+                    if (Role != NetRole.Host || (wf = FindWatcher(from)) == null) return;
+                }
                 // One reused buffer: handlers read the message at once (those that keep it copy it).
                 int size = m.m_cbSize;
                 if (rxBuf.Length < size) rxBuf = new byte[Math.Max(size, rxBuf.Length * 2)];
                 fixed (byte* d = rxBuf) Buffer.MemoryCopy((void*)m.m_pData, d, rxBuf.Length, size);
-                LastHeard = Time.realtimeSinceStartup;
                 var r = rx; r.Buf = rxBuf; r.Pos = 0; r.Len = size;
                 var type = r.RU8();
+                From = from;
+                if (Role == NetRole.Host && DrivesTheFight(type) && !(Seated != null ? Seated(from) : wf == null)) return;
+                if (wf != null) { FromWatcher(wf, type, r, ch); return; }
+                LastHeard = Time.realtimeSinceStartup;
                 switch (type)
                 {
                     case Msg.Ping:
-                        { var seq = r.RU32(); var t = r.RF64(); tx.Reset(); tx.U8(Msg.Pong); tx.U32(seq); tx.F64(t); Send(tx, 0, false); break; }
+                        { var seq = r.RU32(); var t = r.RF64(); tx.Reset(); tx.U8(Msg.Pong); tx.U32(seq); tx.F64(t); SendTo(from, tx, 0, false); break; }
                     case Msg.Pong:
                         { r.RU32(); var rtt = (float)((Time.realtimeSinceStartup - r.RF64()) * 1000.0); RttMs = RttMs < 0 ? rtt : RttMs * 0.8f + rtt * 0.2f; break; }
                     case Msg.Hello:
@@ -547,7 +743,10 @@ namespace HQOnline
                             PeerProto = (int)r.RU32();
                             bool gotMine = false;
                             if (r.Left >= 2) { r.RU8(); gotMine = r.RU8() != 0; }   // 0.2.0/0.3.0 send no flag
-                            if (first) Log("hello from " + PeerName + " proto " + PeerProto + (PeerProto != Msg.Proto ? " (MISMATCH, mine " + Msg.Proto + ")" : ""));
+                            bool seatWatch = r.Left >= 1 && r.RU8() == 1;            // up to 0.11 no seat: the opponent
+                            if (Role == NetRole.Guest && !Rotation.Told) Watching = seatWatch;   // Msg.Seats decides after that
+                            if (first) Log("hello from " + PeerName + " proto " + PeerProto + (PeerProto != Msg.Proto ? " (MISMATCH, mine " + Msg.Proto + ")" : "")
+                                + (Role == NetRole.Guest ? (Watching ? "; seat: watching" : "; seat: playing") : ""));
                             if (!gotMine) SendHello();
                             UpdateStatus();
                             break;
@@ -560,8 +759,39 @@ namespace HQOnline
                         break;
                 }
             }
-            catch (Exception e) { Log("bad message: " + e.Message); }
+            catch (Exception e) { if (badMessages++ < 5 || badMessages % 100 == 0) Log("bad message dropped (" + badMessages + "): " + e.Message); }
             finally { SteamNetworkingMessage_t.Release(ptr); }
+        }
+
+        // Host: a member other than Peer. What drives the fight was already dropped above unless
+        // the member has a seat (Lobby.cs).
+        void FromWatcher(Watcher w, byte type, Wire r, int ch)
+        {
+            switch (type)
+            {
+                case Msg.Ping:
+                    { var seq = r.RU32(); var t = r.RF64(); tx.Reset(); tx.U8(Msg.Pong); tx.U32(seq); tx.F64(t); SendTo(w.Id, tx, 0, false); break; }
+                case Msg.Hello:
+                    {
+                        bool first = w.Proto == 0;
+                        w.Proto = (int)r.RU32();
+                        bool gotMine = false;
+                        if (r.Left >= 2) { r.RU8(); gotMine = r.RU8() != 0; }
+                        if (first) Log("hello from watcher " + w.Name + " proto " + w.Proto + (w.Proto != Msg.Proto ? " (MISMATCH, mine " + Msg.Proto + ")" : ""));
+                        if (!gotMine) SendHelloTo(w);
+                        if (first && w.Proto == Msg.Proto && OnWatcherReady != null) OnWatcherReady(w.Id);
+                        UpdateStatus();
+                        break;
+                    }
+                case Msg.Bye:
+                    RemoveWatcher(w, "left");
+                    break;
+                case Msg.Pong:
+                    break;
+                default:
+                    if (OnMessage != null) OnMessage(type, r, ch);
+                    break;
+            }
         }
     }
 }

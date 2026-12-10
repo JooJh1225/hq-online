@@ -1,16 +1,25 @@
-// The online menu inside the game's own main menu (scene TempMenu).
+// The online lobby screen inside the game's own main menu (scene TempMenu).
 //
 // Canvas_MainMenu/MainPanel holds the menu buttons at fixed positions, about 72 units apart, with
 // automatic navigation (dump of 12-06). The "Remote Play" button is copied for everything here:
 // its PlayMaker FSMs, event trigger and localisation are taken off each copy, so the copies keep
 // the game's look and work with mouse, keyboard and pad.
 //   - "Online Versus" goes under Remote Play; the buttons below move down one step.
-//   - It opens a column to the right of the menu: status line, Invite Friend and Leave Lobby.
-//     Once the friend is connected both games go to the real character select screen (Picker);
-//     pressing Online Versus while connected goes there again.
+//   - It opens the lobby screen: a panel next to MainPanel on the same canvas, laid out like it.
+//     MainPanel is hidden while the lobby screen is up (and hidden again if the game's menu
+//     logic turns it back on). Left: the title, a status line and the buttons (Create Lobby or
+//     Invite Friend, Start Match for the host, Watch Instead / Join Players, Leave Lobby, Back).
+//     Right: who is in the lobby in two lists, Players (P1, P2, then the waiting line) and
+//     Spectators, with ping and version. Anyone moves itself between the lists; the host can
+//     also select a name to move that member (Rotation). Back, Esc or the pad's B button closes
+//     the screen and keeps the lobby.
+//   - Joining a lobby from a Steam invite while in the main menu opens the lobby screen.
+//   - Coming back to the main menu after a match with a lobby open shows the lobby screen again;
+//     the host starts the next match from there.
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
@@ -19,14 +28,23 @@ namespace HQOnline
     public static class MenuButton
     {
         const string Scene = "TempMenu", Source = "Button (1) online", Name = "Button HQOnline";
-        const float ColumnX = 540f;      // right of the main column
-        const float Small = 0.6f;        // size of the rows on the keys and character pages
-        const float PageTop = 250f, RowStep = 46f, SecondColumn = 340f;
+        const float ColumnX = 620f;      // the member list, right of the buttons
+        const float Small = 0.6f;        // size of the text rows
+        const float RowStep = 38f;
         static readonly string[] Below = { "Button (1) training", "Button (1) Options", "Button Credits", "Button (2) quit" };
-        static GameObject made, sub, leaveGo;
-        static readonly GameObject[] pages = new GameObject[3];   // main, keys, character
-        static Text mainLabel, statusLabel, inviteLabel, keysToggle, charLabel;
-        static readonly Text[] keyLabels = new Text[Keys.Count];
+        const int MemberRows = 13;   // both lists with their headings
+
+        static GameObject made, screen, mainPanel;
+        static readonly Text[] memberLabels = new Text[MemberRows];
+        static readonly Button[] memberBtns = new Button[MemberRows];
+        static readonly Image[] memberImgs = new Image[MemberRows];
+        static readonly Steamworks.CSteamID[] rowIds = new Steamworks.CSteamID[MemberRows];
+        static readonly List<KeyValuePair<string, Steamworks.CSteamID>> rows = new List<KeyValuePair<string, Steamworks.CSteamID>>();
+        static readonly List<Steamworks.CSteamID> lobbyMembers = new List<Steamworks.CSteamID>();
+        static Text mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel;
+        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn;
+        static readonly List<Button> navOrder = new List<Button>();
+        static bool open, navDirty = true, wasInLobby;
         static float next;
         static bool gaveUp;
 
@@ -50,7 +68,8 @@ namespace HQOnline
             var vs = fight ? fight.Find("Button vs Player") : null;
             var btn = vs ? vs.GetComponent(typeof(Button)) as Button : null;
             if (!main || !btn || !optionsPanel) { Boot.Log("[menu] fight panel, vs. Player button or rules panel missing: rules panel not opened"); return false; }
-            if (sub) sub.SetActive(false);
+            open = false;
+            if (screen) screen.SetActive(false);
             main.gameObject.SetActive(false);
             fight.gameObject.SetActive(true);
             pendingClick = btn; clickAt = Time.realtimeSinceStartup + 0.15f;
@@ -79,8 +98,11 @@ namespace HQOnline
         public static void SceneChanged()
         {
             pendingClick = null; verifyAt = -1f; optionsPanel = null;
-            gaveUp = false; made = null; sub = null; leaveGo = null; Keys.Capture = -1;
-            mainLabel = statusLabel = inviteLabel = keysToggle = charLabel = null;
+            gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
+            for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
+            mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = null;
+            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = null;
+            navOrder.Clear();
         }
 
         static SteamLink Net { get { return Plugin.Net; } }
@@ -91,18 +113,27 @@ namespace HQOnline
             if (n.Peer.IsValid())
             {
                 if (n.PeerProto == 0) return "Connecting to " + n.PeerName + "...";
-                if (n.PeerProto != Msg.Proto) return "Version mismatch: both need " + Boot.Version;
-                return (n.Role == NetRole.Host ? "Hosting " : "Joined ") + n.PeerName + (n.SteamPing >= 0 ? "  " + n.SteamPing + " ms" : "");
+                if (n.PeerProto != Msg.Proto) return "Version mismatch: everyone needs " + Boot.Version;
+                if (Match.Linked) return "Match running";
+                if (n.Role == NetRole.Host) return "Ready: press Start Match";
+                return "Waiting for " + n.PeerName + " to start";
             }
-            if (n.Lobby.IsValid()) return "Lobby open, waiting for a friend";
-            return n.Ready ? "Not connected" : "Steam is not ready";
+            if (n.Lobby.IsValid()) return n.Role == NetRole.Host ? "Lobby open: invite friends" : "Joining the lobby...";
+            return n.Ready ? "No lobby yet: create one" : "Steam is not ready";
         }
 
-        static string PickText()
+        // Who plays next, once two are seated.
+        static string Hint()
         {
-            if (Net.Role == NetRole.Host)
-                return "P2: " + (Match.FriendPick.Length > 0 ? Match.FriendPick + " (friend's pick)" : "your choice");
-            return "You: " + (Keys.Pick.Length > 0 ? Keys.Pick : "host chooses");
+            var n = Net;
+            if (!n.Lobby.IsValid()) return "Create a lobby, then invite friends from Steam.";
+            if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid())
+            {
+                string pair = Rotation.Name(n, Rotation.Seat[0]) + " vs " + Rotation.Name(n, Rotation.Seat[1]);
+                return (Match.Linked ? "Now: " : "Next: ") + pair + (Rotation.Taking ? "   Winner stays, loser goes to the end of the line." : "");
+            }
+            return "Up to " + SteamLink.MaxMembers + " in the lobby. Two players fight, the other players wait their turn."
+                + (n.Role == NetRole.Host ? "\nHost: select a name to move it between Players and Spectators." : "");
         }
 
         public static void Update()
@@ -110,15 +141,16 @@ namespace HQOnline
             VersusUpdate();
             if (made)
             {
-                Set(mainLabel, Net.Peer.IsValid() && Net.PeerProto != 0 ? "Online: " + Net.PeerName : Net.Lobby.IsValid() ? "Online (lobby open)" : "Online Versus");
-                if (!sub || !sub.activeInHierarchy) { Keys.Capture = -1; return; }
-                if (pages[0].activeSelf)
-                {
-                    Set(statusLabel, Status());
-                    Set(inviteLabel, Net.Lobby.IsValid() ? "Invite Friend Again" : "Invite Friend");
-                    bool inLobby = Net.Lobby.IsValid();
-                    if (leaveGo && leaveGo.activeSelf != inLobby) leaveGo.SetActive(inLobby);
-                }
+                Set(mainLabel, Net.Lobby.IsValid() ? "Online Lobby" : "Online Versus");
+                if (!screen) return;
+                bool inLobby = Net.Lobby.IsValid();
+                if (inLobby && !wasInLobby && !open && mainPanel && mainPanel.activeInHierarchy) Open();   // joined from a Steam invite
+                wasInLobby = inLobby;
+                if (open && !screen.activeSelf) open = false;   // something else took over the menu
+                if (!open) { Keys.Capture = -1; return; }
+                if (mainPanel && mainPanel.activeSelf) mainPanel.SetActive(false);   // the game's menu logic turned it back on
+                Refresh();
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) Close();
                 return;
             }
             if (gaveUp || Time.realtimeSinceStartup < next) return;
@@ -129,12 +161,166 @@ namespace HQOnline
             catch (Exception e) { gaveUp = true; Boot.Log("[menu] could not add the online menu: " + e); }
         }
 
+        static void Refresh()
+        {
+            var n = Net;
+            bool inLobby = n.Lobby.IsValid();
+            Set(statusLabel, Status());
+            Set(inviteLabel, inLobby ? "Invite Friend" : "Create Lobby");
+            Show(leaveBtn, inLobby);
+            Show(startBtn, inLobby && n.Role == NetRole.Host);
+            Show(sideBtn, inLobby);
+            Set(sideLabel, Rotation.IsSpectator(n.Self) ? "Join Players" : "Watch Instead");
+            Members();
+            Set(hintLabel, Hint());
+            if (navDirty) Navigate();
+            var es = EventSystem.current;
+            if (es)
+            {
+                var sel = es.currentSelectedGameObject;
+                var sb = sel ? sel.GetComponent(typeof(Button)) as Button : null;
+                if (!sel || !sel.activeInHierarchy || !sel.transform.IsChildOf(screen.transform) || !sb || !sb.enabled) Select(inviteBtn);
+            }
+        }
+
+        static void Show(Button b, bool on)
+        {
+            if (b && b.gameObject.activeSelf != on) { b.gameObject.SetActive(on); navDirty = true; }
+        }
+
+        // Up and down go through the buttons that are shown, wrapping around; right goes to the
+        // names the host can move, left comes back.
+        static void Navigate()
+        {
+            navDirty = false;
+            var shown = new List<Button>();
+            foreach (var b in navOrder) if (b && b.gameObject.activeSelf) shown.Add(b);
+            var names = new List<Button>();
+            foreach (var b in memberBtns) if (b && b.enabled && b.gameObject.activeSelf) names.Add(b);
+            Chain(shown, names.Count > 0 ? names[0] : null, null);
+            Chain(names, null, shown.Count > 0 ? shown[0] : null);
+        }
+
+        static void Chain(List<Button> list, Button right, Button left)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                var nav = new Navigation();
+                nav.mode = Navigation.Mode.Explicit;
+                nav.selectOnUp = list[(i + list.Count - 1) % list.Count];
+                nav.selectOnDown = list[(i + 1) % list.Count];
+                nav.selectOnRight = right;
+                nav.selectOnLeft = left;
+                list[i].navigation = nav;
+            }
+        }
+
+        static void Select(Button b)
+        {
+            var es = EventSystem.current;
+            if (es && b && b.gameObject.activeInHierarchy) es.SetSelectedGameObject(b.gameObject);
+        }
+
+        static void Open()
+        {
+            if (!screen) return;
+            if (mainPanel) mainPanel.SetActive(false);
+            screen.SetActive(true);
+            open = true; navDirty = true;
+            Refresh();
+            Select(inviteBtn);
+            Boot.Log("[menu] lobby screen open");
+        }
+
+        static void Close()
+        {
+            open = false; Keys.Capture = -1;
+            if (screen) screen.SetActive(false);
+            if (mainPanel) mainPanel.SetActive(true);
+            Select(onlineBtn);
+        }
+
         static void Set(Text t, string s) { if (t && t.text != s) t.text = s; }
 
-        static void Show(int page)
+        // Who is in the lobby, in two lists: Players (P1, P2 and the waiting line once the host has
+        // seated people, then members not placed yet) and Spectators (Rotation).
+        static void Members()
         {
-            Keys.Capture = -1;
-            for (int i = 0; i < pages.Length; i++) if (pages[i]) pages[i].SetActive(i == page);
+            var n = Net;
+            var nil = Steamworks.CSteamID.Nil;
+            rows.Clear();
+            n.LobbyMembers(lobbyMembers);
+            var shown = new HashSet<Steamworks.CSteamID>();
+            rows.Add(new KeyValuePair<string, Steamworks.CSteamID>("", nil));   // heading, filled in below
+            for (int s = 0; s < 2; s++)
+                if (Rotation.Seat[s].IsValid()) { Row("P" + (s + 1) + "   " + Who(Rotation.Seat[s]), Rotation.Seat[s]); shown.Add(Rotation.Seat[s]); }
+            for (int i = 0; i < Rotation.Line.Count; i++) { Row((i + 1) + ".   " + Who(Rotation.Line[i]), Rotation.Line[i]); shown.Add(Rotation.Line[i]); }
+            foreach (var m in lobbyMembers)
+                if (!shown.Contains(m) && !Rotation.IsSpectator(m)) { Row("      " + Who(m), m); shown.Add(m); }
+            int players = rows.Count - 1;
+            rows[0] = new KeyValuePair<string, Steamworks.CSteamID>("PLAYERS  " + players, nil);
+            if (players == 0) Row("      -", nil);
+            Row("", nil);
+            int head = rows.Count;
+            Row("", nil);
+            int watching = 0;
+            foreach (var m in lobbyMembers)
+                if (!shown.Contains(m) && Rotation.IsSpectator(m)) { Row("      " + Who(m), m); shown.Add(m); watching++; }
+            if (Rotation.IsSpectator(n.Self) && !shown.Contains(n.Self)) { Row("      " + Who(n.Self), n.Self); watching++; }
+            rows[head] = new KeyValuePair<string, Steamworks.CSteamID>("SPECTATORS  " + watching, nil);
+            if (watching == 0) Row("      -", nil);
+            Set(countLabel, n.Lobby.IsValid() ? "Lobby " + lobbyMembers.Count + "/" + SteamLink.MaxMembers : "Lobby");
+            bool host = n.Role == NetRole.Host && n.Lobby.IsValid();
+            for (int i = 0; i < MemberRows; i++)
+            {
+                if (!memberLabels[i]) continue;
+                var r = i < rows.Count ? rows[i] : new KeyValuePair<string, Steamworks.CSteamID>("", nil);
+                if (i == MemberRows - 1 && rows.Count > MemberRows) r = new KeyValuePair<string, Steamworks.CSteamID>("... " + (rows.Count - MemberRows + 1) + " more", nil);
+                Set(memberLabels[i], r.Key);
+                rowIds[i] = r.Value;
+                bool click = host && r.Value.IsValid();
+                var b = memberBtns[i];
+                if (b && b.enabled != click) { b.enabled = click; if (memberImgs[i]) memberImgs[i].enabled = click; navDirty = true; }
+            }
+        }
+
+        static void Row(string text, Steamworks.CSteamID id) { rows.Add(new KeyValuePair<string, Steamworks.CSteamID>(text, id)); }
+
+        // Host: a name was selected; move that member to the other list.
+        static void RowClick(int i)
+        {
+            var n = Net;
+            if (n.Role != NetRole.Host || i < 0 || i >= MemberRows || !rowIds[i].IsValid()) return;
+            var id = rowIds[i];
+            Rotation.Request(n, id, !Rotation.IsSpectator(id));
+        }
+
+        static string Who(Steamworks.CSteamID id)
+        {
+            var n = Net;
+            string s = Rotation.Name(n, id);
+            if (id == n.LobbyOwner) s += " (host)";
+            if (id == n.Self) { s += " (you)"; return s; }
+            int proto = n.ProtoOf(id);
+            if (proto == 0) s += "  connecting";
+            else if (proto > 0 && proto != Msg.Proto) s += "  other version";
+            else if (proto > 0)
+            {
+                int ms = n.PingTo(id);
+                if (ms >= 0) s += "  " + ms + " ms";
+            }
+            return s;
+        }
+
+        static void StartMatch()
+        {
+            var n = Net;
+            if (n.Role != NetRole.Host) return;
+            if (Match.Linked || Match.HostInMatch) return;
+            if (!NetInput.Online(n)) { if (Plugin.Inst != null) Plugin.Inst.Say("Invite a friend first: the match starts once someone is connected.", 4f); return; }
+            if (!Rotation.Seat[0].IsValid() || !Rotation.Seat[1].IsValid()) { if (Plugin.Inst != null) Plugin.Inst.Say("Two players are needed: move someone from Spectators to Players.", 4f); return; }
+            Boot.Log("[menu] start match pressed: " + Rotation.Text(n));
+            Picker.Begin(n);
         }
 
         static void Click(Action a)
@@ -144,9 +330,9 @@ namespace HQOnline
         }
 
         // A copy of the game's menu button without the game's behaviour. onClick null = a plain line of text.
-        static Text Copy(RectTransform src, Transform parent, string name, Vector2 pos, float scale, string text, Action onClick, out GameObject go)
+        static Text Copy(RectTransform src, Transform parent, string name, Vector2 pos, float scale, string text, Action onClick, out Button button)
         {
-            go = (GameObject)UnityEngine.Object.Instantiate((UnityEngine.Object)src.gameObject, parent);
+            var go = (GameObject)UnityEngine.Object.Instantiate((UnityEngine.Object)src.gameObject, parent);
             go.name = name;
             var comps = new List<Component>();
             go.GetComponentsInChildren<Component>(true, comps);
@@ -165,7 +351,7 @@ namespace HQOnline
             rt.localScale = new Vector3(ss.x * scale, ss.y * scale, ss.z);
             var label = go.GetComponentInChildren(typeof(Text), true) as Text;
             if (label && text != null) label.text = text;
-            var button = go.GetComponent(typeof(Button)) as Button;
+            button = go.GetComponent(typeof(Button)) as Button;
             if (button)
             {
                 if (onClick == null)
@@ -173,6 +359,7 @@ namespace HQOnline
                     button.enabled = false;
                     var img = go.GetComponent(typeof(Image)) as Image;
                     if (img) img.enabled = false;
+                    button = null;
                 }
                 else
                 {
@@ -184,14 +371,24 @@ namespace HQOnline
             return label;
         }
 
-        static GameObject Page(Transform parent, string name)
+        static Text TextRow(RectTransform src, Transform parent, string name, Vector2 pos, float scale)
+        {
+            Button b;
+            var label = Copy(src, parent, name, pos, scale, "", null, out b);
+            if (label) { label.horizontalOverflow = HorizontalWrapMode.Overflow; label.verticalOverflow = VerticalWrapMode.Overflow; }
+            return label;
+        }
+
+        // An empty panel laid over MainPanel: same anchors, size and scale, so the button positions match.
+        static GameObject PanelLike(RectTransform like, string name)
         {
             var go = new GameObject(name, typeof(RectTransform));
             var rt = (RectTransform)go.transform;
-            rt.SetParent(parent, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.anchoredPosition = Vector2.zero;
-            rt.sizeDelta = new Vector2(100f, 100f);
+            rt.SetParent(like.parent, false);
+            rt.anchorMin = like.anchorMin; rt.anchorMax = like.anchorMax; rt.pivot = like.pivot;
+            rt.anchoredPosition = like.anchoredPosition; rt.sizeDelta = like.sizeDelta;
+            rt.localScale = like.localScale; rt.localRotation = like.localRotation;
+            rt.SetSiblingIndex(like.GetSiblingIndex() + 1);
             return go;
         }
 
@@ -210,38 +407,53 @@ namespace HQOnline
             var firstBelow = panel.Find(Below[0]) as RectTransform;
             if (firstBelow) step = Mathf.Clamp(src.anchoredPosition.y - firstBelow.anchoredPosition.y, 40f, 120f);
             var down = new Vector2(0f, step);
-            GameObject g;
-
-            // The column, hidden until Online Versus is pressed.
-            var subGo = Page(panel, "HQOnline Menu");
-            float x = src.anchoredPosition.x + ColumnX;
-
-            // main page
-            pages[0] = Page(subGo.transform, "Main");
-            var top = new Vector2(x, src.anchoredPosition.y - step);
-            statusLabel = Copy(src, pages[0].transform, "Status", top, 1f, "", null, out g);
-            inviteLabel = Copy(src, pages[0].transform, "Button Invite", top - down, 1f, "Invite Friend", () => { if (!Net.Lobby.IsValid()) Net.Host(); else Net.Invite(); }, out g);
-            Copy(src, pages[0].transform, "Button Leave", top - down * 2f, 1f, "Leave Lobby", () => Net.Leave(), out leaveGo);
-
-            Show(0);
-            subGo.SetActive(Net.Lobby.IsValid());   // back in the menu with a lobby open: show it
-
-            mainLabel = Copy(src, panel, Name, src.anchoredPosition - down, 1f, "Online Versus", () =>
+            // The lobby screen starts level with the top button of the game's menu.
+            float topY = src.anchoredPosition.y;
+            foreach (Transform c in panel)
             {
-                // Connected: go (back) to the character select. Otherwise open or close the column.
-                if (Net.Peer.IsValid() && Net.PeerProto == Msg.Proto && !Match.Linked) { Picker.Begin(Net); return; }
-                if (sub) { sub.SetActive(!sub.activeSelf); Show(0); }
-            }, out g);
-            g.transform.SetSiblingIndex(src.GetSiblingIndex() + 1);
+                var crt = c as RectTransform;
+                if (crt && c.gameObject.activeSelf && c.GetComponent(typeof(Button)) != null) topY = Mathf.Max(topY, crt.anchoredPosition.y);
+            }
+
+            // The lobby screen, hidden until Online Versus is pressed.
+            var scr = PanelLike((RectTransform)panel, "HQOnline Lobby");
+            var t = scr.transform;
+            var left = new Vector2(src.anchoredPosition.x, topY);
+            var right = new Vector2(src.anchoredPosition.x + ColumnX, topY);
+            Button b;
+            Copy(src, t, "Title", left, 1.2f, "ONLINE LOBBY", null, out b);
+            statusLabel = TextRow(src, t, "Status", left - down, Small);
+            inviteLabel = Copy(src, t, "Button Invite", left - down * 2f, 1f, "Create Lobby", () => { if (!Net.Lobby.IsValid()) Net.Host(); else Net.Invite(); }, out inviteBtn);
+            Copy(src, t, "Button Start", left - down * 3f, 1f, "Start Match", StartMatch, out startBtn);
+            sideLabel = Copy(src, t, "Button Side", left - down * 4f, 1f, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);
+            Copy(src, t, "Button Leave", left - down * 5f, 1f, "Leave Lobby", () => Net.Leave(), out leaveBtn);
+            Copy(src, t, "Button Back", left - down * 6f, 1f, "Back", Close, out backBtn);
+            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(startBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
+
+            countLabel = Copy(src, t, "Lobby", right, 1f, "Lobby", null, out b);
+            var listTop = right - down;
+            for (int i = 0; i < MemberRows; i++)
+            {
+                int idx = i;
+                memberLabels[i] = Copy(src, t, "Member " + i, listTop - new Vector2(0f, RowStep * i), Small, "", () => RowClick(idx), out memberBtns[i]);
+                if (memberLabels[i]) { memberLabels[i].horizontalOverflow = HorizontalWrapMode.Overflow; memberLabels[i].verticalOverflow = VerticalWrapMode.Overflow; }
+                if (memberBtns[i]) { memberImgs[i] = memberBtns[i].GetComponent(typeof(Image)) as Image; memberBtns[i].enabled = false; if (memberImgs[i]) memberImgs[i].enabled = false; }
+            }
+            hintLabel = TextRow(src, t, "Hint", left - down * 7.5f, Small);
+            scr.SetActive(false);
+
+            mainLabel = Copy(src, panel, Name, src.anchoredPosition - down, 1f, "Online Versus", Open, out onlineBtn);
+            onlineBtn.transform.SetSiblingIndex(src.GetSiblingIndex() + 1);
             int moved = 0;
             foreach (var n in Below)
             {
-                var b = panel.Find(n) as RectTransform;
-                if (b) { b.anchoredPosition -= down; moved++; }
+                var r = panel.Find(n) as RectTransform;
+                if (r) { r.anchoredPosition -= down; moved++; }
             }
-            sub = subGo; made = g;
-            Update();
+            screen = scr; mainPanel = panel.gameObject; made = onlineBtn.gameObject; wasInLobby = Net.Lobby.IsValid();
             Boot.Log("[menu] online menu added to the main menu (step " + step.ToString("0.0") + ", " + moved + " buttons moved down)");
+            if (Net.Lobby.IsValid()) Open();   // back in the menu with a lobby open: show it
+            Update();
         }
     }
 }
