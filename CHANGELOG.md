@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Direct with Friends (lobby screen toggle, on by default, remembered): in a friends-only lobby,
+  sessions between Steam friends may use a direct route (P2P) for a lower ping. With anyone who
+  is not a friend, and in public lobbies, sessions stay on the Steam relay and no IP address is
+  shared. Turning it off or making the lobby public reopens direct sessions relay-only.
+- Start Match waits (up to 10 s) until both players' routes have stayed the same for 3 s, so a
+  switch from the relay to a direct route does not happen mid-round. Every route change is logged.
+- Test helper: nofriend.txt next to HQOnline.dll treats everyone as a stranger (relay only).
+
+Network version: 12 (unchanged).
+
 ## 0.12.1
 
 - Lobby screen easier to read: its text has a light parchment outline so it stands out from the

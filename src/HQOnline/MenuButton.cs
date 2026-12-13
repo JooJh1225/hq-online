@@ -47,8 +47,9 @@ namespace HQOnline
         static readonly Steamworks.CSteamID[] rowIds = new Steamworks.CSteamID[MemberRows];
         static readonly List<KeyValuePair<string, Steamworks.CSteamID>> rows = new List<KeyValuePair<string, Steamworks.CSteamID>>();
         static readonly List<Steamworks.CSteamID> lobbyMembers = new List<Steamworks.CSteamID>();
-        static Text mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel;
-        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn, publicBtn, findBtn;
+        static Text mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel, directLabel;
+        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn, publicBtn, findBtn, directBtn;
+        static float startWaitUntil = -1f;   // Start Match pressed: waiting for the players' routes to settle
         static Vector2 leftTop, stepDown;
         static bool browsing;
         static float nextBrowse;
@@ -109,8 +110,8 @@ namespace HQOnline
             pendingClick = null; verifyAt = -1f; optionsPanel = null;
             gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
             for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
-            mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = null;
-            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = null;
+            mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = null;
+            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = directBtn = null;
             browsing = false;
             navOrder.Clear();
         }
@@ -125,6 +126,7 @@ namespace HQOnline
                 if (n.PeerProto == 0) return "Connecting to " + n.PeerName + "...";
                 if (n.PeerProto != Msg.Proto) return "Version mismatch: everyone needs " + Boot.Version;
                 if (Match.Linked) return "Match running";
+                if (startWaitUntil >= 0f) return "Settling the connection...";
                 if (n.Role == NetRole.Host) return "Ready: press Start Match";
                 return "Waiting for " + n.PeerName + " to start";
             }
@@ -152,6 +154,7 @@ namespace HQOnline
         public static void Update()
         {
             VersusUpdate();
+            StartWhenSettled();
             if (made)
             {
                 Set(mainLabel, Net.Lobby.IsValid() ? "Online Lobby" : "Online Versus");
@@ -187,6 +190,7 @@ namespace HQOnline
             Set(publicLabel, (inLobby ? n.IsPublic : n.PublicPref) ? "Lobby: Public" : "Lobby: Friends Only");
             Show(findBtn, !inLobby || Plugin.DevKeys);
             Set(findLabel, browsing ? "Refresh List" : "Find Lobby");
+            Set(directLabel, n.DirectWithFriends ? "Direct with Friends: On" : "Direct with Friends: Off");
             Show(leaveBtn, inLobby);
             Show(startBtn, inLobby && n.Role == NetRole.Host);
             Show(sideBtn, inLobby);
@@ -416,6 +420,24 @@ namespace HQOnline
             if (!NetInput.Online(n)) { if (Plugin.Inst != null) Plugin.Inst.Say("Invite a friend first: the match starts once someone is connected.", 4f); return; }
             if (!Rotation.Seat[0].IsValid() || !Rotation.Seat[1].IsValid()) { if (Plugin.Inst != null) Plugin.Inst.Say("Two players are needed: move someone from Spectators to Players.", 4f); return; }
             Boot.Log("[menu] start match pressed: " + Rotation.Text(n));
+            startWaitUntil = Time.realtimeSinceStartup + SettleLimit;
+            StartWhenSettled();
+        }
+
+        // Steam can move a session from the relay to a direct route a few seconds after it opens;
+        // in the middle of a round that stuttered input (0.4.3). Start once both players' routes
+        // have stayed the same for SettleFor seconds, or after SettleLimit seconds anyway.
+        const float SettleFor = 3f, SettleLimit = 10f;
+        static void StartWhenSettled()
+        {
+            if (startWaitUntil < 0f) return;
+            var n = Net;
+            if (n.Role != NetRole.Host || Match.Linked || Match.HostInMatch) { startWaitUntil = -1f; return; }
+            string why;
+            bool settled = n.RoutesSettled(Rotation.Seat, SettleFor, out why);
+            if (!settled && Time.realtimeSinceStartup < startWaitUntil) return;
+            startWaitUntil = -1f;
+            Boot.Log("[menu] starting the match: " + (settled ? "routes settled (" + n.RouteOf(Rotation.Seat[0]) + " / " + n.RouteOf(Rotation.Seat[1]) + ")" : "routes not settled after " + SettleLimit + " s (" + why + "), starting anyway"));
             Picker.Begin(n);
         }
 
@@ -522,11 +544,12 @@ namespace HQOnline
             inviteLabel = Copy(src, t, "Button Invite", left - down * 2f, 1f, "Create Lobby", () => { if (!Net.Lobby.IsValid()) Net.Host(); else Net.Invite(); }, out inviteBtn);
             publicLabel = Copy(src, t, "Button Public", left - down * 3f, 1f, "Lobby: Friends Only", () => Net.SetPublic(!(Net.Lobby.IsValid() ? Net.IsPublic : Net.PublicPref)), out publicBtn);
             findLabel = Copy(src, t, "Button Find", left - down * 4f, 1f, "Find Lobby", Browse, out findBtn);
+            directLabel = Copy(src, t, "Button Direct", left - down * 5f, 1f, "Direct with Friends: On", () => Net.DirectWithFriends = !Net.DirectWithFriends, out directBtn);
             Copy(src, t, "Button Start", left - down * 5f, 1f, "Start Match", StartMatch, out startBtn);
             sideLabel = Copy(src, t, "Button Side", left - down * 6f, 1f, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);
             Copy(src, t, "Button Leave", left - down * 7f, 1f, "Leave Lobby", () => Net.Leave(), out leaveBtn);
             Copy(src, t, "Button Back", left - down * 8f, 1f, "Back", Back, out backBtn);
-            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(publicBtn); navOrder.Add(findBtn); navOrder.Add(startBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
+            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(publicBtn); navOrder.Add(findBtn); navOrder.Add(directBtn); navOrder.Add(startBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
             leftTop = left; stepDown = down;
 
             countLabel = Copy(src, t, "Lobby", right, 1f, "Lobby", null, out b);

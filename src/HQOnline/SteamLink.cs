@@ -1,4 +1,5 @@
-// Steam lobby + peer-to-peer messages between the players.
+// Steam lobby + peer-to-peer messages between the players (relay only, or direct between friends:
+// SteamLink.Direct.cs).
 //
 // The host creates a friends-only or public lobby (up to MaxMembers) and invites through the Steam
 // overlay; a public one can also be found and joined from the lobby screen (LobbyBrowser).
@@ -108,7 +109,7 @@ namespace HQOnline
         public int Left { get { return (Len >= 0 ? Len : Buf.Length) - Pos; } }
     }
 
-    public sealed unsafe class SteamLink
+    public sealed unsafe partial class SteamLink
     {
         // k_nSteamNetworkingSend_UnreliableNoNagle / _ReliableNoNagle: input, snapshots and hit
         // events go out at once instead of waiting a few ms to be batched (reliable used Nagle up to 0.6). AutoRestartBrokenSession (32): after a failed
@@ -323,6 +324,7 @@ namespace HQOnline
                 IsPublic = on;
                 Log("lobby is now " + (on ? "public" : "friends only"));
                 PublishLobbyData();
+                Enforce("lobby type changed");
             }
             else Log("could not change the lobby type");
         }
@@ -338,6 +340,7 @@ namespace HQOnline
             SetData("host", self.m_SteamID.ToString());
             SetData("name", Me);
             SetData("ver", Boot.Version);
+            SetData("type", IsPublic ? "public" : "friends");   // a guest allows direct routes only in a friends-only lobby
             SetData("state", Match.Linked || Match.HostInMatch ? "match" : "lobby");
             if (!published.ContainsKey("ping")) { var loc = LobbyBrowser.LocalPingLocation(); if (loc.Length > 0) SetData("ping", loc); }
         }
@@ -389,10 +392,11 @@ namespace HQOnline
             if (Peer.IsValid() || watchers.Count > 0)
             {
                 try { SendControl(Msg.Bye); } catch { }   // the host's goes to everyone
-                if (Peer.IsValid()) { var id = Identity(Peer); SteamNetworkingMessages.CloseSessionWithUser(ref id); }
-                foreach (var w in watchers) { var wid = Identity(w.Id); SteamNetworkingMessages.CloseSessionWithUser(ref wid); }
+                if (Peer.IsValid()) CloseSession(Peer);
+                foreach (var w in watchers) CloseSession(w.Id);
             }
             watchers.Clear(); Watching = false;
+            sessions.Clear(); routes.Clear(); SetIce(IceOff);
             if (Lobby.IsValid()) { SteamMatchmaking.LeaveLobby(Lobby); Log("left lobby " + Lobby); }
             Lobby = CSteamID.Nil; Peer = CSteamID.Nil; PeerName = ""; PeerProto = 0; joinHost = CSteamID.Nil;
             IsPublic = false; published.Clear();
@@ -425,8 +429,7 @@ namespace HQOnline
         {
             if (!Peer.IsValid()) return;
             string name = PeerName;
-            var id = Identity(Peer);
-            SteamNetworkingMessages.CloseSessionWithUser(ref id);
+            CloseSession(Peer);
             if (Role == NetRole.Host && watchers.Count > 0)
             {
                 // Others are still here: the lobby stays; the next member becomes Peer.
@@ -475,12 +478,14 @@ namespace HQOnline
             Log("entered lobby " + Lobby + " as " + Role);
             if (Role == NetRole.Guest) LogHostEstimate();
             RefreshPeer();
+            Enforce("entered the lobby");
         }
 
         void OnLobbyChat(LobbyChatUpdate_t r)
         {
             if (!Lobby.IsValid() || r.m_ulSteamIDLobby != Lobby.m_SteamID) return;
             RefreshPeer();
+            Enforce("lobby members changed");
         }
 
         // Host: the first member is the opponent (Peer), the others watch. Member: Peer is the
@@ -535,8 +540,7 @@ namespace HQOnline
         void RemoveWatcher(Watcher w, string why)
         {
             watchers.Remove(w);
-            var id = Identity(w.Id);
-            SteamNetworkingMessages.CloseSessionWithUser(ref id);
+            CloseSession(w.Id);
             Log("watcher " + w.Name + " " + why + " (" + watchers.Count + " watching)");
             if (Plugin.Inst != null) Plugin.Inst.Say(w.Name + " stopped watching.", 4f);
             UpdateStatus();
@@ -587,7 +591,12 @@ namespace HQOnline
             bool friend = SteamFriends.HasFriend(who, EFriendFlags.k_EFriendFlagImmediate);
             bool listedHost = joining && joinHost.IsValid() && who == joinHost;
             if (who == Peer || IsLobbyMember(who) || listedHost || (friend && (joining || (Lobby.IsValid() && !Peer.IsValid()))))
-            { SteamNetworkingMessages.AcceptSessionWithUser(ref r.m_identityRemote); Log("session accepted " + who); }
+            {
+                bool fresh = BeforeSession(who);
+                SteamNetworkingMessages.AcceptSessionWithUser(ref r.m_identityRemote);
+                if (fresh) SessionOpened(who);
+                Log("session accepted " + who);
+            }
             else Log("session from " + who + " ignored (" + (friend ? "not in our lobby" : "not a friend") + ")");
         }
 
@@ -595,7 +604,7 @@ namespace HQOnline
         {
             Log("session failed: state=" + r.m_info.m_eState + " reason=" + r.m_info.m_eEndReason + "; reconnecting");
             var id = r.m_info.m_identityRemote;
-            SteamNetworkingMessages.CloseSessionWithUser(ref id);
+            CloseSession(id.GetSteamID());
             if (id.GetSteamID() == Peer) { PeerProto = 0; RttMs = -1f; SteamPing = -1; route = ""; nextHello = 0f; UpdateStatus(); }
             else { var w = FindWatcher(id.GetSteamID()); if (w != null) { w.Proto = 0; w.NextHello = 0f; } }
         }
@@ -666,7 +675,9 @@ namespace HQOnline
             if (!to.IsValid() || w.Pos == 0) return false;
             var id = Identity(to);
             EResult r;
+            bool fresh = BeforeSession(to);   // direct routes only with friends (SteamLink.Direct.cs)
             fixed (byte* p = w.Buf) r = SteamNetworkingMessages.SendMessageToUser(ref id, (IntPtr)p, (uint)w.Pos, reliable ? SendReliable : SendUnreliable, channel);
+            if (fresh) SessionOpened(to);
             if (r == EResult.k_EResultOK) { sendFailures = 0; LastSendError = ""; return true; }
             LastSendError = r.ToString();
             if (sendFailures++ % 200 == 0) Log("send failed: " + r + " (" + sendFailures + " in a row)");
@@ -783,12 +794,13 @@ namespace HQOnline
             }
             if (Lobby.IsValid() && Time.realtimeSinceStartup >= nextPublish)
             {
-                try { PublishLobbyData(); RefreshNames(); }
+                try { PublishLobbyData(); RefreshNames(); if (Role == NetRole.Guest) Enforce("lobby data"); }
                 catch (Exception e) { Log("lobby data update failed: " + e.Message); }
             }
             if (Peer.IsValid() && PeerProto == 0 && Time.realtimeSinceStartup >= nextHello) SendHello();
             foreach (var x in watchers) if (x.Proto == 0 && Time.realtimeSinceStartup >= x.NextHello) SendHelloTo(x);
             if (statsOk && Peer.IsValid() && Time.realtimeSinceStartup >= nextStats) PollStats();
+            if (Lobby.IsValid()) PollRoutes();
             if (Peer.IsValid() && Time.realtimeSinceStartup >= nextPing)
             {
                 nextPing = Time.realtimeSinceStartup + 0.5f;
