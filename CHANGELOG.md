@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.12.2
 
 - Direct with Friends (lobby screen toggle, on by default, remembered): in a friends-only lobby,
   sessions between Steam friends may use a direct route (P2P) for a lower ping. With anyone who
@@ -10,7 +10,7 @@
   switch from the relay to a direct route does not happen mid-round. Every route change is logged.
 - Test helper: nofriend.txt next to HQOnline.dll treats everyone as a stranger (relay only).
 
-Network version: 12 (unchanged).
+Network version: 12 (unchanged). Plays with 0.12.0 and 0.12.1.
 
 ## 0.12.1
 

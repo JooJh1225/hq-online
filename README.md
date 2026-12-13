@@ -14,7 +14,7 @@ own rules screen, two-player character select, characters and stages.
 
 | | |
 |---|---|
-| Mod version | 0.12.1 (beta) — see [CHANGELOG](CHANGELOG.md) |
+| Mod version | 0.12.2 (beta) — see [CHANGELOG](CHANGELOG.md) |
 | Tested game version | Hellish Quart Early Access v.2026.11.23.1 |
 | Platform | Windows, Steam version of the game |
 | Players | 2 fighting, up to 6 more waiting and watching (winner stays) |
@@ -54,7 +54,13 @@ not own the game.
 - **The host's game decides the fight.** The friend's game sends its input to the host and shows
   the host's fight (poses, hits, rounds, score) as it arrives, about ping + 40 ms later.
 - **Everything goes through Steam:** a friends-only or public Steam lobby and Steam's relay network. No ports to
-  open, no IP addresses shared.
+  open. With strangers (public lobbies, or anyone who is not your Steam friend) the connection
+  always stays on the relay and no IP address is shared.
+- **Direct with Friends** (lobby screen, on by default): in a friends-only lobby, games of Steam
+  friends may connect directly (P2P) for a lower ping. A direct route exchanges the two friends'
+  IP addresses. Turn it off to stay on the relay; making the lobby public switches everyone back
+  to the relay. Start Match waits a few seconds until the route has settled, so it does not
+  switch mid-round.
 
 ## Install
 
@@ -152,7 +158,8 @@ The two games exchange only what the fight needs: inputs, poses, hits, scene cha
 state and pings. Nothing is sent anywhere else and nothing is collected. A **public** lobby
 shows anyone searching the host's Steam name, the mod version, whether a match is on, and a rough
 network location (ping data to nearby Steam relay servers, not an IP address) used to estimate
-ping. Friends-only lobbies are not listed. The log file
+ping. Friends-only lobbies are not listed. With Direct with Friends on, Steam friends in a
+friends-only lobby can see each other's IP address (see How it works). The log file
 (`HQOnline\hq-online.log`) contains both players' Steam names; keep that in mind before posting
 it publicly.
 
@@ -185,7 +192,7 @@ and Python.
 
 ```
 bash build.sh                        # compiles against the game's own DLLs; installs into the game folder if it is closed
-python tools/pack-release.py 0.12.1  # needs loader/winhttp.dll, see loader/README.md
+python tools/pack-release.py 0.12.2  # needs loader/winhttp.dll, see loader/README.md
 ```
 
 Set `HQ_GAME` if the game is not in the default Steam folder. No game files are in this
@@ -222,7 +229,7 @@ Steam 친구나 공개 로비의 다른 사람과 **Hellish Quart** 온라인 �
 
 | | |
 |---|---|
-| 모드 버전 | 0.12.1 (베타) — [변경 기록](CHANGELOG.md) |
+| 모드 버전 | 0.12.2 (베타) — [변경 기록](CHANGELOG.md) |
 | 시험한 게임 버전 | Hellish Quart Early Access v.2026.11.23.1 |
 | 환경 | Windows, Steam판 |
 | 인원 | 대전 2명 + 대기·관전 최대 6명 (이긴 사람이 남음) |
@@ -260,7 +267,12 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 
 - **승패는 방장 게임이 정합니다.** 친구 게임은 입력을 방장에게 보내고 방장의 경기(자세, 타격,
   라운드, 점수)를 받아 그립니다. 친구 쪽은 핑 + 약 40ms 늦게 보입니다.
-- **모든 통신은 Steam을 거칩니다**(친구 전용 또는 공개 Steam 로비, Steam 릴레이). 포트 열기나 IP 공유가 필요 없습니다.
+- **모든 통신은 Steam을 거칩니다**(친구 전용 또는 공개 Steam 로비, Steam 릴레이). 포트 열기가 필요 없습니다.
+  모르는 사람(공개 로비나 Steam 친구가 아닌 사람)과는 항상 릴레이로만 연결되고 IP 주소가 공유되지 않습니다.
+- **Direct with Friends**(로비 화면, 기본 켜짐): 친구 전용 로비에서 Steam 친구끼리는 핑을 줄이려고 직접
+  연결(P2P)할 수 있습니다. 직접 연결은 두 친구의 IP 주소를 서로 주고받습니다. 끄면 릴레이만 씁니다.
+  로비를 공개로 바꾸면 모두 릴레이로 돌아갑니다. Start Match는 연결 경로가 안정될 때까지 몇 초 기다려서
+  라운드 도중에 경로가 바뀌지 않게 합니다.
 
 ### 설치
 
@@ -356,7 +368,8 @@ HQ Online은 `winhttp.dll`(UnityDoorstop)로 불러옵니다. 자체 `winhttp.dl
 두 게임은 경기에 필요한 것(입력, 자세, 타격, 씬 전환, 일시정지, 핑)만 주고받습니다. 다른 곳으로
 보내거나 수집하는 정보는 없습니다. **공개** 로비는 검색하는 누구에게나 방장의 Steam 이름, 모드 버전,
 경기 중 여부, 예상 핑 계산용 대략적인 위치(가까운 Steam 중계 서버까지의 핑 정보, IP 주소 아님)를
-보여 줍니다. 친구 전용 로비는 목록에 나오지 않습니다. 로그 파일(`HQOnline\hq-online.log`)에는 두 사람의 Steam 이름이
+보여 줍니다. 친구 전용 로비는 목록에 나오지 않습니다. Direct with Friends가 켜져
+있으면 친구 전용 로비의 Steam 친구끼리는 서로의 IP 주소를 알 수 있습니다(동작 방식 참고). 로그 파일(`HQOnline\hq-online.log`)에는 두 사람의 Steam 이름이
 들어가니 공개된 곳에 올릴 때 참고하세요.
 
 ### 알려진 한계
