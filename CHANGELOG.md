@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.4
+
+- Lobby screen: the two-line hint at the bottom was cut off for the host (eight buttons since
+  Direct with Friends). With more than six buttons they sit a little closer together and the
+  hint follows right under the last one.
+
+Network version: 12 (unchanged). Plays with 0.12.0 to 0.12.3.
+
 ## 0.12.3
 
 - Fix: switching Direct with Friends on (or off) while a friend was already in the lobby froze

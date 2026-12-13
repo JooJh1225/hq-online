@@ -60,7 +60,7 @@ namespace HQOnline
 {
     public static class Boot
     {
-        public const string Version = "0.12.3";
+        public const string Version = "0.12.4";
         static readonly object gate = new object();
         public static string Dir;
         static string logPath;

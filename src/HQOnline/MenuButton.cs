@@ -210,10 +210,14 @@ namespace HQOnline
         // The shown buttons one under the other, the hint below them.
         static void Layout()
         {
-            int k = 0;
+            int shown = 0;
+            foreach (var b in navOrder) if (b && b.gameObject.activeSelf) shown++;
+            // Eight buttons at the menu's own step pushed the two-line hint off the bottom of the
+            // screen (0.12.3, host in a lobby): closer together when there are more than six.
+            float s = shown > 6 ? 0.85f : 1f, y = 2f;
             foreach (var b in navOrder)
-                if (b && b.gameObject.activeSelf) ((RectTransform)b.transform).anchoredPosition = leftTop - stepDown * (2 + k++);
-            if (hintLabel && screen) RowOf(hintLabel).anchoredPosition = leftTop - stepDown * (2.5f + k);
+                if (b && b.gameObject.activeSelf) { ((RectTransform)b.transform).anchoredPosition = leftTop - stepDown * y; y += s; }
+            if (hintLabel && screen) RowOf(hintLabel).anchoredPosition = leftTop - stepDown * (y - s + 1f);
         }
 
         static RectTransform RowOf(Text t)
