@@ -473,6 +473,7 @@ namespace HQOnline
             Role = SteamMatchmaking.GetLobbyOwner(Lobby) == self ? NetRole.Host : NetRole.Guest;
             Watching = Role == NetRole.Guest;   // until the host's Hello gives this game its seat
             Log("entered lobby " + Lobby + " as " + Role);
+            if (Role == NetRole.Guest) LogHostEstimate();
             RefreshPeer();
         }
 
@@ -689,6 +690,68 @@ namespace HQOnline
             catch (Exception e) { Log("fast receive failed: " + e.Message); }
         }
 
+        // ---------- relay diagnostics ----------
+        // Which Steam relay data centers this PC reaches and how fast, to see whether a session goes
+        // through a far relay when a nearer one exists. Logged once ~15 s after networking is up
+        // (Steam measures in the background), when entering a lobby as a guest and on every route change.
+        // GetPOPList's binding returns one entry only, so known data center codes are asked one by one.
+        static readonly string[] Pops = { "ams", "atl", "bom", "can", "dfw", "dxb", "eat", "fra", "fsn", "gru", "hel", "hkg", "iad",
+            "ist", "jnb", "lax", "lhr", "lim", "lux", "maa", "mad", "man", "mow", "mwh", "okc", "ord", "par", "scl", "sea", "sgp", "sha",
+            "sto", "sto2", "syd", "tsn", "tyo", "tyo2", "vie", "waw" };
+        float relayLogAt = -1f;
+
+        static SteamNetworkingPOPID PopId(string code)
+        {
+            uint id = 0;
+            for (int i = 0; i < 3 && i < code.Length; i++) id |= (uint)code[i] << (16 - 8 * i);
+            if (code.Length > 3) id |= (uint)code[3] << 24;
+            return new SteamNetworkingPOPID { m_SteamNetworkingPOPID = id };
+        }
+
+        public void LogRelayPings(string why)
+        {
+            try
+            {
+                var list = new System.Collections.Generic.List<string>();
+                var ms = new System.Collections.Generic.List<int>();
+                foreach (var code in Pops)
+                {
+                    SteamNetworkingPOPID via;
+                    int p = SteamNetworkingUtils.GetPingToDataCenter(PopId(code), out via);
+                    if (p < 0) continue;
+                    int direct = SteamNetworkingUtils.GetDirectPingToPOP(PopId(code));
+                    string viaCode = Pop(via.m_SteamNetworkingPOPID);
+                    list.Add(code + " " + p + " ms" + (viaCode != code && viaCode != "?" ? " (via " + viaCode + ")" : "") + (direct >= 0 && direct != p ? " direct " + direct : ""));
+                    ms.Add(p);
+                }
+                // nearest first
+                var idx = new System.Collections.Generic.List<int>();
+                for (int i = 0; i < list.Count; i++) idx.Add(i);
+                idx.Sort((a, b) => ms[a].CompareTo(ms[b]));
+                var sb = new System.Text.StringBuilder();
+                for (int i = 0; i < idx.Count && i < 10; i++) { if (sb.Length > 0) sb.Append(", "); sb.Append(list[idx[i]]); }
+                string loc = LobbyBrowser.LocalPingLocation();
+                Log("relay data centers (" + why + "): " + (sb.Length > 0 ? sb.ToString() : "none measured yet") + "; ping location " + (loc.Length > 0 ? loc : "unknown"));
+            }
+            catch (Exception e) { Log("relay data centers unavailable: " + e.Message); }
+        }
+
+        // Guest: Steam's estimate of the ping to the host from both ping locations (what a relayed
+        // session should get at best), to compare with the session's real ping in the route line.
+        void LogHostEstimate()
+        {
+            try
+            {
+                string loc = SteamMatchmaking.GetLobbyData(Lobby, "ping");
+                if (string.IsNullOrEmpty(loc)) { Log("host ping location not in the lobby data"); return; }
+                SteamNetworkPingLocation_t p;
+                if (!SteamNetworkingUtils.ParsePingLocationString(loc, out p)) { Log("host ping location unreadable"); return; }
+                Log("estimated ping to the host through Steam's relays: " + SteamNetworkingUtils.EstimatePingTimeFromLocalHost(ref p) + " ms; host location " + loc);
+                LogRelayPings("joined");
+            }
+            catch (Exception e) { Log("ping estimate failed: " + e.Message); }
+        }
+
         // Call once per frame from the main thread.
         public void Pump()
         {
@@ -699,6 +762,8 @@ namespace HQOnline
                 return;
             }
             EndPending();
+            if (relayLogAt < 0f) relayLogAt = Time.realtimeSinceStartup + 15f;
+            else if (relayLogAt > 0f && Time.realtimeSinceStartup >= relayLogAt) { relayLogAt = 0f; LogRelayPings("startup"); }
             try
             {
                 SteamAPI.RunCallbacks();   // harmless if the game already ran them this frame
@@ -757,8 +822,8 @@ namespace HQOnline
                 PendingUnreliable = st.m_cbPendingUnreliable; PendingReliable = st.m_cbPendingReliable;
                 QueueMs = st.m_usecQueueTime.m_SteamNetworkingMicroseconds / 1000f;
                 Relayed = (info.m_nFlags & Constants.k_nSteamNetworkConnectionInfoFlags_Relayed) != 0;
-                var r = Relayed ? "relayed via " + Pop(info.m_idPOPRelay.m_SteamNetworkingPOPID) : "direct";
-                if (r != route) { route = r; Log("route to " + PeerName + ": " + r + ", steam ping " + SteamPing + " ms"); }
+                var r = Relayed ? "relayed via " + Pop(info.m_idPOPRelay.m_SteamNetworkingPOPID) + ", their data center " + Pop(info.m_idPOPRemote.m_SteamNetworkingPOPID) : "direct";
+                if (r != route) { route = r; Log("route to " + PeerName + ": " + r + ", steam ping " + SteamPing + " ms"); LogRelayPings("route changed"); }
             }
             catch (Exception e) { statsOk = false; SteamPing = -1; Log("connection stats unavailable: " + e.Message); }
         }
