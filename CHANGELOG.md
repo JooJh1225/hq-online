@@ -8,7 +8,7 @@
   ping from Steam's ping locations) and joins the selected one. The list refreshes every 15 s.
 - Joining from the list works with people who are not Steam friends (names are requested from Steam).
 - Test helpers: testlobby.txt next to HQOnline.dll uses a separate lobby key so test lobbies never
-  show in the real list; with devkeys.txt the list also shows a few fake rows.
+  show in the real list; with devkeys.txt Find Lobby also lists your own public lobby.
 - Not yet: kicking or blocking members.
 
 Network version: 12 (unchanged). 0.12.0 can still join by invite but has no Find Lobby.

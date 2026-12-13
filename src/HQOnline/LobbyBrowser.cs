@@ -13,8 +13,7 @@
 //
 // Testing with few people: with HQOnline\testlobby.txt present the lobby data key is
 // "hqonline_test", so test lobbies only show to other games with that file and never in the
-// real list. With devkeys.txt present the list also gets a few fake rows (they cannot be joined)
-// to see how a long or mixed list looks, and Find Lobby also works while hosting, listing this
+// real list. With devkeys.txt present Find Lobby also works while hosting, listing this
 // game's own public lobby (marked "yours") so a single PC can check that it is listed.
 using System;
 using System.Collections.Generic;
@@ -28,7 +27,6 @@ namespace HQOnline
         public CSteamID Id, Host;
         public string Name = "", State = "", Ver = "";
         public int Members, Limit, PingMs = -1;
-        public bool Fake;
     }
 
     public static class LobbyBrowser
@@ -93,7 +91,6 @@ namespace HQOnline
                 if (id == own) l.Name += " (yours)";
                 Found.Add(l);
             }
-            if (Plugin.DevKeys) AddFakes();
             // Lowest estimated ping first; unknown at the end.
             Found.Sort((a, b) => (a.PingMs < 0 ? 999999 : a.PingMs).CompareTo(b.PingMs < 0 ? 999999 : b.PingMs));
             Log(r.m_nLobbiesMatching + " open lobbies");
@@ -127,29 +124,18 @@ namespace HQOnline
             catch (Exception) { return ""; }
         }
 
-        static void AddFakes()
-        {
-            string[] names = { "Fake Szlachcic", "Fake Hussar", "Fake Duelist (match)", "Fake Far Away", "Fake Full Room" };
-            int[] pings = { 35, 80, 120, 240, -1 };
-            int[] members = { 1, 3, 6, 2, 7 };
-            for (int i = 0; i < names.Length; i++)
-                Found.Add(new LobbyInfo { Name = names[i], PingMs = pings[i], Members = members[i], Limit = SteamLink.MaxMembers, State = i == 2 ? "match" : "lobby", Ver = Boot.Version, Fake = true });
-        }
-
         // One line for the list.
         public static string Line(LobbyInfo l)
         {
             string s = l.Name + "   " + l.Members + "/" + (l.Limit > 0 ? l.Limit : SteamLink.MaxMembers);
             if (l.State == "match") s += "   in match";
             s += l.PingMs >= 0 ? "   ~" + l.PingMs + " ms" : "   ? ms";
-            if (l.Fake) s += "   (fake)";
             return s;
         }
 
         public static void Join(SteamLink net, LobbyInfo l)
         {
             if (l == null) return;
-            if (l.Fake) { if (Plugin.Inst != null) Plugin.Inst.Say("That is a test row (devkeys.txt): it cannot be joined.", 3f); return; }
             if (l.Id == net.Lobby) { if (Plugin.Inst != null) Plugin.Inst.Say("That is your own lobby.", 3f); return; }
             Log("joining " + l.Name + " " + l.Id);
             net.JoinListed(l.Id, l.Host);
