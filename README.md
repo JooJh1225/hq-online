@@ -10,7 +10,7 @@ own rules screen, two-player character select, characters and stages.
 
 [한국어 설명은 아래에 있습니다.](#한국어)
 
-<!-- Screenshots: main menu with the Online Versus button, a fight with the HUD in the top right. -->
+![The lobby screen (Online Versus)](docs/img/lobby-screen.jpg)
 
 | | |
 |---|---|
@@ -23,8 +23,8 @@ own rules screen, two-player character select, characters and stages.
 
 - Everyone owns Hellish Quart on Steam. Invites need **Steam friends**; public lobbies (Find
   Lobby) do not.
-- Both install the mod. Use the **same mod version**: if the two can't talk to each other, the
-  online menu shows *Version mismatch*.
+- Everyone installs the mod, in a version that plays together: all **0.12.x** releases do
+  (network version 12). Anyone else shows as *other version* in the lobby and can't play.
 - The Steam overlay is enabled (invites are sent and accepted through it).
 
 ## Compared with Steam Remote Play / Parsec
@@ -85,7 +85,7 @@ goes back with it and the lobby stays open: the host presses Start Match for the
 Leave Lobby (or closing the game) takes you out; the host leaving closes the lobby for everyone.
 
 **Public lobbies.** Before or after creating the lobby, the host can switch **Lobby: Friends Only**
-to **Lobby: Public**. Anyone with the same version then sees it under **Find Lobby** on their
+to **Lobby: Public** (the button then reads **Create Public Lobby**). Anyone with the same version then sees it under **Find Lobby** on their
 lobby screen (host name, players, in match or not, estimated ping) and joins it by selecting it;
 no invite or Steam friendship needed. The list refreshes every 15 s.
 
@@ -136,7 +136,7 @@ The text turns orange below 50 FPS, above 120 ms ping or at 3% loss.
 | Problem | What to do |
 |---|---|
 | No Online Versus button | The files are not next to `Hellish Quart.exe`, or another mod loader replaced `winhttp.dll`. Unzip again with the game closed. |
-| *Version mismatch* | Both players install the same release. |
+| *Version mismatch* or *other version* | Everyone installs a 0.12.x release (best: the latest). |
 | The invite never arrives | Check that the Steam overlay is on for Hellish Quart and that you are Steam friends. The friend can also right-click the host > Join Game. |
 | Antivirus removed `winhttp.dll` | Restore it or add an exception; without it the mod does not load. |
 | Stutter or long delay | Press F7 and check ping and loss. A wired connection helps most. |
@@ -149,7 +149,10 @@ mod or loader that uses its own `winhttp.dll` (for example BepInEx); one overwri
 ## Privacy
 
 The two games exchange only what the fight needs: inputs, poses, hits, scene changes, pause
-state and pings. Nothing is sent anywhere else and nothing is collected. The log file
+state and pings. Nothing is sent anywhere else and nothing is collected. A **public** lobby
+shows anyone searching the host's Steam name, the mod version, whether a match is on, and a rough
+network location (ping data to nearby Steam relay servers, not an IP address) used to estimate
+ping. Friends-only lobbies are not listed. The log file
 (`HQOnline\hq-online.log`) contains both players' Steam names; keep that in mind before posting
 it publicly.
 
@@ -228,7 +231,8 @@ Steam 친구나 공개 로비의 다른 사람과 **Hellish Quart** 온라인 �
 
 - 모두 Steam에서 게임을 갖고 있어야 합니다. 초대는 **Steam 친구**끼리만 되고, 공개 로비(Find Lobby)는
   친구가 아니어도 됩니다.
-- 두 사람 모두 **같은 버전**의 모드를 설치합니다. 서로 맞지 않으면 온라인 메뉴에 *Version mismatch*가 뜹니다.
+- 모두 서로 같이 할 수 있는 버전의 모드를 설치합니다. **0.12.x**끼리는 모두 됩니다(네트워크 버전 12).
+  맞지 않는 사람은 로비에 *other version*으로 표시되고 대전할 수 없습니다.
 - Steam 오버레이가 켜져 있어야 초대를 보내고 받을 수 있습니다.
 
 ### Steam Remote Play / Parsec과 비교
@@ -287,7 +291,7 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 로비에서 나가고, 방장이 나가면 모두의 로비가 닫힙니다.
 
 **공개 로비.** 방장은 로비를 만들기 전이나 후에 **Lobby: Friends Only**를 **Lobby: Public**으로 바꿀 수
-있습니다. 그러면 같은 버전을 쓰는 사람 누구나 로비 화면의 **Find Lobby**에서 그 로비(방장 이름, 인원,
+있습니다(이때 버튼은 **Create Public Lobby**로 바뀝니다). 그러면 같은 버전을 쓰는 사람 누구나 로비 화면의 **Find Lobby**에서 그 로비(방장 이름, 인원,
 경기 중 여부, 예상 핑)를 보고 눌러서 들어올 수 있습니다. 초대나 Steam 친구 관계가 필요 없습니다.
 목록은 15초마다 새로 고칩니다.
 
@@ -309,7 +313,7 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 옮길 수도 있습니다. P1이나 P2에 앉은 사람은 경기와 경기 사이에만 옮길 수 있습니다(캐릭터 선택이나
 경기 중에는 안 됨). Start Match는 대전 쪽에 두 명이 있어야 됩니다.
 
-대전 상대와 줄은 Online Versus 패널과 F7에서 볼 수 있습니다.
+대전 상대와 줄은 F7에서도 볼 수 있습니다.
 
 ### 키
 
@@ -337,7 +341,7 @@ FPS 50 미만, 핑 120ms 초과, 손실 3% 이상이면 주황색으로 바뀝�
 | 증상 | 해결 |
 |---|---|
 | Online Versus 버튼이 없음 | 파일이 `Hellish Quart.exe` 옆에 없거나 다른 모드 로더가 `winhttp.dll`을 덮어썼습니다. 게임을 끄고 다시 압축을 풉니다. |
-| *Version mismatch* | 두 사람이 같은 릴리스를 설치합니다. |
+| *Version mismatch* 또는 *other version* | 모두 0.12.x 릴리스를 설치합니다(가능하면 최신). |
 | 초대가 안 옴 | 게임의 Steam 오버레이가 켜져 있는지, Steam 친구인지 확인합니다. 친구 목록에서 방장 우클릭 > 게임 참가도 됩니다. |
 | 백신이 `winhttp.dll`을 지움 | 복원하거나 예외로 등록합니다. 없으면 모드가 불러와지지 않습니다. |
 | 끊김, 큰 지연 | F7로 핑과 손실을 확인합니다. 유선 연결이 가장 효과적입니다. |
@@ -350,7 +354,9 @@ HQ Online은 `winhttp.dll`(UnityDoorstop)로 불러옵니다. 자체 `winhttp.dl
 ### 개인정보
 
 두 게임은 경기에 필요한 것(입력, 자세, 타격, 씬 전환, 일시정지, 핑)만 주고받습니다. 다른 곳으로
-보내거나 수집하는 정보는 없습니다. 로그 파일(`HQOnline\hq-online.log`)에는 두 사람의 Steam 이름이
+보내거나 수집하는 정보는 없습니다. **공개** 로비는 검색하는 누구에게나 방장의 Steam 이름, 모드 버전,
+경기 중 여부, 예상 핑 계산용 대략적인 위치(가까운 Steam 중계 서버까지의 핑 정보, IP 주소 아님)를
+보여 줍니다. 친구 전용 로비는 목록에 나오지 않습니다. 로그 파일(`HQOnline\hq-online.log`)에는 두 사람의 Steam 이름이
 들어가니 공개된 곳에 올릴 때 참고하세요.
 
 ### 알려진 한계
