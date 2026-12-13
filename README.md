@@ -60,7 +60,8 @@ not own the game.
   friends may connect directly (P2P) for a lower ping. A direct route exchanges the two friends'
   IP addresses. Turn it off to stay on the relay; making the lobby public switches everyone back
   to the relay. Start Match waits a few seconds until the route has settled, so it does not
-  switch mid-round.
+  switch mid-round. It can be switched at any time, also with friends already in the lobby:
+  the connection is reopened in a few seconds (needs 0.12.3 or later on both sides).
 
 ## Install
 
@@ -146,6 +147,7 @@ The text turns orange below 50 FPS, above 120 ms ping or at 3% loss.
 | The invite never arrives | Check that the Steam overlay is on for Hellish Quart and that you are Steam friends. The friend can also right-click the host > Join Game. |
 | Antivirus removed `winhttp.dll` | Restore it or add an exception; without it the mod does not load. |
 | Stutter or long delay | Press F7 and check ping and loss. A wired connection helps most. |
+| The friend's game freezes after switching Direct with Friends | Fixed in 0.12.3: both players update. With an older version, switch it before creating the lobby. |
 
 ## Other mods
 
@@ -272,7 +274,8 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 - **Direct with Friends**(로비 화면, 기본 켜짐): 친구 전용 로비에서 Steam 친구끼리는 핑을 줄이려고 직접
   연결(P2P)할 수 있습니다. 직접 연결은 두 친구의 IP 주소를 서로 주고받습니다. 끄면 릴레이만 씁니다.
   로비를 공개로 바꾸면 모두 릴레이로 돌아갑니다. Start Match는 연결 경로가 안정될 때까지 몇 초 기다려서
-  라운드 도중에 경로가 바뀌지 않게 합니다.
+  라운드 도중에 경로가 바뀌지 않게 합니다. 친구가 이미 로비에 있을 때도 언제든 바꿀 수 있고, 몇 초 안에
+  다시 연결됩니다(두 사람 모두 0.12.3 이상 필요).
 
 ### 설치
 
@@ -357,6 +360,7 @@ FPS 50 미만, 핑 120ms 초과, 손실 3% 이상이면 주황색으로 바뀝�
 | 초대가 안 옴 | 게임의 Steam 오버레이가 켜져 있는지, Steam 친구인지 확인합니다. 친구 목록에서 방장 우클릭 > 게임 참가도 됩니다. |
 | 백신이 `winhttp.dll`을 지움 | 복원하거나 예외로 등록합니다. 없으면 모드가 불러와지지 않습니다. |
 | 끊김, 큰 지연 | F7로 핑과 손실을 확인합니다. 유선 연결이 가장 효과적입니다. |
+| Direct with Friends를 바꾼 뒤 친구 게임이 멈춤 | 0.12.3에서 고쳤습니다. 두 사람 모두 업데이트합니다. 이전 버전이면 로비를 만들기 전에 바꿔 두세요. |
 
 ### 다른 모드와 같이 쓰기
 
