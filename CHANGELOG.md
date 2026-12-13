@@ -1,17 +1,13 @@
 # Changelog
 
-## Unreleased (public lobbies, rough)
+## 0.12.1
 
-- Public lobbies: the lobby screen has Lobby: Friends Only / Public. A public lobby can be found by
-  anyone with the same network version; the host can switch it at any time.
-- Find Lobby lists the open public lobbies worldwide (host name, players n/8, in match, estimated
-  ping from Steam's ping locations) and joins the selected one. The list refreshes every 15 s.
-- Joining from the list works with people who are not Steam friends (names are requested from Steam).
-- Test helpers: testlobby.txt next to HQOnline.dll uses a separate lobby key so test lobbies never
-  show in the real list; with devkeys.txt Find Lobby also lists your own public lobby.
-- Not yet: kicking or blocking members.
+- Lobby screen easier to read: its text has a light parchment outline so it stands out from the
+  main menu's drawing, and the lobby list sits a little further left, clear of the sword.
+- Find Lobby: the fake test rows are gone. With devkeys.txt, Find Lobby also works while hosting
+  and lists your own public lobby (marked "yours"), so one PC can check that it is listed.
 
-Network version: 12 (unchanged). 0.12.0 can still join by invite but has no Find Lobby.
+Network version: 12 (unchanged). Plays with 0.12.0.
 
 ## 0.12.0
 
