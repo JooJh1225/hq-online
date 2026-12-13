@@ -605,8 +605,14 @@ namespace HQOnline
             Log("session failed: state=" + r.m_info.m_eState + " reason=" + r.m_info.m_eEndReason + "; reconnecting");
             var id = r.m_info.m_identityRemote;
             CloseSession(id.GetSteamID());
-            if (id.GetSteamID() == Peer) { PeerProto = 0; RttMs = -1f; SteamPing = -1; route = ""; nextHello = 0f; UpdateStatus(); }
-            else { var w = FindWatcher(id.GetSteamID()); if (w != null) { w.Proto = 0; w.NextHello = 0f; } }
+            // Closed by the other game: it is reopening the session itself (ReopenSession, e.g. Direct
+            // with Friends switched on). Opening one from here at the same moment crossed the two
+            // requests and the new session failed (P2P rendezvous 5008, then timeouts every 10 s;
+            // 0.12.2 test). So wait for its Hello and only say Hello ourselves if none came.
+            float hello = r.m_info.m_eState == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_ClosedByPeer
+                ? Time.realtimeSinceStartup + ReopenWait : 0f;
+            if (id.GetSteamID() == Peer) { PeerProto = 0; RttMs = -1f; SteamPing = -1; route = ""; nextHello = hello; UpdateStatus(); }
+            else { var w = FindWatcher(id.GetSteamID()); if (w != null) { w.Proto = 0; w.NextHello = hello; } }
         }
 
         // Someone from a public lobby is usually not a friend: Steam knows their name only after

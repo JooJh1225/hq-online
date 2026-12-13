@@ -32,6 +32,7 @@ namespace HQOnline
     {
         const int IceOff = 0, IceDirect = 2 | 4;   // k_nSteamNetworkingConfig_P2P_Transport_ICE_Enable_Private | _Public
         const string PrefKey = "HQOnline.DirectWithFriends";
+        const float ReopenWait = 3f;   // s the other end waits for our Hello after we reopen (OnSessionFailed)
 
         bool directPrefLoaded, directWithFriends = true;
         public bool DirectWithFriends

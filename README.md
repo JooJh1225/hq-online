@@ -14,7 +14,7 @@ own rules screen, two-player character select, characters and stages.
 
 | | |
 |---|---|
-| Mod version | 0.12.2 (beta) — see [CHANGELOG](CHANGELOG.md) |
+| Mod version | 0.12.3 (beta) — see [CHANGELOG](CHANGELOG.md) |
 | Tested game version | Hellish Quart Early Access v.2026.11.23.1 |
 | Platform | Windows, Steam version of the game |
 | Players | 2 fighting, up to 6 more waiting and watching (winner stays) |
@@ -192,7 +192,7 @@ and Python.
 
 ```
 bash build.sh                        # compiles against the game's own DLLs; installs into the game folder if it is closed
-python tools/pack-release.py 0.12.2  # needs loader/winhttp.dll, see loader/README.md
+python tools/pack-release.py 0.12.3  # needs loader/winhttp.dll, see loader/README.md
 ```
 
 Set `HQ_GAME` if the game is not in the default Steam folder. No game files are in this
@@ -229,7 +229,7 @@ Steam 친구나 공개 로비의 다른 사람과 **Hellish Quart** 온라인 �
 
 | | |
 |---|---|
-| 모드 버전 | 0.12.2 (베타) — [변경 기록](CHANGELOG.md) |
+| 모드 버전 | 0.12.3 (베타) — [변경 기록](CHANGELOG.md) |
 | 시험한 게임 버전 | Hellish Quart Early Access v.2026.11.23.1 |
 | 환경 | Windows, Steam판 |
 | 인원 | 대전 2명 + 대기·관전 최대 6명 (이긴 사람이 남음) |

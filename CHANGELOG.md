@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.3
+
+- Fix: switching Direct with Friends on (or off) while a friend was already in the lobby froze
+  that friend's game. Both games reopened the session at the same moment, the two requests
+  crossed and the new session kept failing (every 10 s) until the setting was switched back.
+  Now only the game that closed the session reopens it; the other waits up to 3 s for it.
+  Both players need 0.12.3 for the fix.
+
+Network version: 12 (unchanged). Plays with 0.12.0 to 0.12.2.
+
 ## 0.12.2
 
 - Direct with Friends (lobby screen toggle, on by default, remembered): in a friends-only lobby,
