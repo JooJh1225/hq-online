@@ -1,6 +1,6 @@
 # HQ Online
 
-Online versus for **Hellish Quart** with a Steam friend. Both games run the fight with the game's
+Online versus for **Hellish Quart** with Steam friends or anyone in a public lobby. Both games run the fight with the game's
 own rules screen, two-player character select, characters and stages.
 
 > **Unofficial, free fan mod.** Hellish Quart and everything in it belong to **Kubold**. This
@@ -21,7 +21,8 @@ own rules screen, two-player character select, characters and stages.
 
 ## Requirements
 
-- Both players own Hellish Quart on Steam and are **Steam friends**.
+- Everyone owns Hellish Quart on Steam. Invites need **Steam friends**; public lobbies (Find
+  Lobby) do not.
 - Both install the mod. Use the **same mod version**: if the two can't talk to each other, the
   online menu shows *Version mismatch*.
 - The Steam overlay is enabled (invites are sent and accepted through it).
@@ -52,7 +53,7 @@ not own the game.
 
 - **The host's game decides the fight.** The friend's game sends its input to the host and shows
   the host's fight (poses, hits, rounds, score) as it arrives, about ping + 40 ms later.
-- **Everything goes through Steam:** friends-only lobby and Steam's relay network. No ports to
+- **Everything goes through Steam:** a friends-only or public Steam lobby and Steam's relay network. No ports to
   open, no IP addresses shared.
 
 ## Install
@@ -82,6 +83,11 @@ Some antivirus programs warn about `winhttp.dll`. It is the open-source
 Pausing in a player's game pauses everyone. When the host goes back to the main menu, everyone
 goes back with it and the lobby stays open: the host presses Start Match for the next one.
 Leave Lobby (or closing the game) takes you out; the host leaving closes the lobby for everyone.
+
+**Public lobbies.** Before or after creating the lobby, the host can switch **Lobby: Friends Only**
+to **Lobby: Public**. Anyone with the same version then sees it under **Find Lobby** on their
+lobby screen (host name, players, in match or not, estimated ping) and joins it by selecting it;
+no invite or Steam friendship needed. The list refreshes every 15 s.
 
 ### Lobby: taking turns
 
@@ -203,7 +209,7 @@ Forks, fixes and new features are very welcome; the hope is that someone makes t
 
 ## 한국어
 
-Steam 친구와 **Hellish Quart** 온라인 대전을 하는 비공식 모드입니다. 게임 원래의 규칙 화면,
+Steam 친구나 공개 로비의 다른 사람과 **Hellish Quart** 온라인 대전을 하는 비공식 모드입니다. 게임 원래의 규칙 화면,
 2인 캐릭터 선택, 캐릭터, 스테이지를 그대로 씁니다.
 
 > **비공식 무료 팬 모드입니다.** Hellish Quart와 그 안의 모든 것은 **Kubold**의 것입니다. 이
@@ -220,7 +226,8 @@ Steam 친구와 **Hellish Quart** 온라인 대전을 하는 비공식 모드입
 
 ### 필요 조건
 
-- 두 사람 모두 Steam에서 게임을 갖고 있고 **Steam 친구**여야 합니다.
+- 모두 Steam에서 게임을 갖고 있어야 합니다. 초대는 **Steam 친구**끼리만 되고, 공개 로비(Find Lobby)는
+  친구가 아니어도 됩니다.
 - 두 사람 모두 **같은 버전**의 모드를 설치합니다. 서로 맞지 않으면 온라인 메뉴에 *Version mismatch*가 뜹니다.
 - Steam 오버레이가 켜져 있어야 초대를 보내고 받을 수 있습니다.
 
@@ -249,7 +256,7 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 
 - **승패는 방장 게임이 정합니다.** 친구 게임은 입력을 방장에게 보내고 방장의 경기(자세, 타격,
   라운드, 점수)를 받아 그립니다. 친구 쪽은 핑 + 약 40ms 늦게 보입니다.
-- **모든 통신은 Steam을 거칩니다**(친구 전용 로비, Steam 릴레이). 포트 열기나 IP 공유가 필요 없습니다.
+- **모든 통신은 Steam을 거칩니다**(친구 전용 또는 공개 Steam 로비, Steam 릴레이). 포트 열기나 IP 공유가 필요 없습니다.
 
 ### 설치
 
@@ -278,6 +285,11 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 대전 중인 사람이 일시정지하면 모두 멈춥니다. 방장이 메인 메뉴로 돌아가면 모두 따라 돌아가고 로비는
 그대로 남습니다. 다음 경기는 방장이 Start Match로 시작합니다. Leave Lobby를 누르거나 게임을 끄면
 로비에서 나가고, 방장이 나가면 모두의 로비가 닫힙니다.
+
+**공개 로비.** 방장은 로비를 만들기 전이나 후에 **Lobby: Friends Only**를 **Lobby: Public**으로 바꿀 수
+있습니다. 그러면 같은 버전을 쓰는 사람 누구나 로비 화면의 **Find Lobby**에서 그 로비(방장 이름, 인원,
+경기 중 여부, 예상 핑)를 보고 눌러서 들어올 수 있습니다. 초대나 Steam 친구 관계가 필요 없습니다.
+목록은 15초마다 새로 고칩니다.
 
 ### 로비: 돌아가며 하기
 
