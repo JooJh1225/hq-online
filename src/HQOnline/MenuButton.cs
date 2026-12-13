@@ -176,13 +176,13 @@ namespace HQOnline
             var n = Net;
             bool inLobby = n.Lobby.IsValid();
             Set(statusLabel, Status());
-            if (inLobby) browsing = false;
+            if (inLobby && !Plugin.DevKeys) browsing = false;
             if (browsing && !LobbyBrowser.Busy && Time.realtimeSinceStartup >= nextBrowse) Browse();
             Set(inviteLabel, inLobby ? "Invite Friend" : n.PublicPref ? "Create Public Lobby" : "Create Lobby");
             bool canSwitch = !inLobby || n.Role == NetRole.Host;
             Show(publicBtn, canSwitch);
             Set(publicLabel, (inLobby ? n.IsPublic : n.PublicPref) ? "Lobby: Public" : "Lobby: Friends Only");
-            Show(findBtn, !inLobby);
+            Show(findBtn, !inLobby || Plugin.DevKeys);
             Set(findLabel, browsing ? "Refresh List" : "Find Lobby");
             Show(leaveBtn, inLobby);
             Show(startBtn, inLobby && n.Role == NetRole.Host);
@@ -219,14 +219,14 @@ namespace HQOnline
 
         static void Back()
         {
-            if (browsing && !Net.Lobby.IsValid()) { browsing = false; navDirty = true; return; }
+            if (browsing) { browsing = false; navDirty = true; return; }
             Close();
         }
 
         // Find Lobby: (re)ask Steam for the open lobbies; the list shows on the right.
         static void Browse()
         {
-            if (Net.Lobby.IsValid()) return;
+            if (Net.Lobby.IsValid() && !Plugin.DevKeys) return;
             browsing = true; navDirty = true;
             nextBrowse = Time.realtimeSinceStartup + 15f;   // and again every 15 s while the list is up
             LobbyBrowser.Refresh(Net);
@@ -366,7 +366,7 @@ namespace HQOnline
             var n = Net;
             if (browsing)
             {
-                if (n.Lobby.IsValid() || i < 0 || i >= rowLobbies.Count || rowLobbies[i] == null) return;
+                if (i < 0 || i >= rowLobbies.Count || rowLobbies[i] == null) return;
                 LobbyBrowser.Join(n, rowLobbies[i]);
                 return;
             }

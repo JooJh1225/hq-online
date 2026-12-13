@@ -14,7 +14,8 @@
 // Testing with few people: with HQOnline\testlobby.txt present the lobby data key is
 // "hqonline_test", so test lobbies only show to other games with that file and never in the
 // real list. With devkeys.txt present the list also gets a few fake rows (they cannot be joined)
-// to see how a long or mixed list looks.
+// to see how a long or mixed list looks, and Find Lobby also works while hosting, listing this
+// game's own public lobby (marked "yours") so a single PC can check that it is listed.
 using System;
 using System.Collections.Generic;
 using Steamworks;
@@ -77,7 +78,9 @@ namespace HQOnline
             for (int i = 0; i < (int)r.m_nLobbiesMatching; i++)
             {
                 var id = SteamMatchmaking.GetLobbyByIndex(i);
-                if (!id.IsValid() || id == own) continue;
+                // With devkeys.txt this game's own lobby stays in the list (marked), so one PC can
+                // check that a public lobby is listed.
+                if (!id.IsValid() || (id == own && !Plugin.DevKeys)) continue;
                 var l = new LobbyInfo { Id = id };
                 l.Name = SteamMatchmaking.GetLobbyData(id, "name");
                 l.State = SteamMatchmaking.GetLobbyData(id, "state");
@@ -87,6 +90,7 @@ namespace HQOnline
                 l.Limit = SteamMatchmaking.GetLobbyMemberLimit(id);
                 l.PingMs = EstimatePing(SteamMatchmaking.GetLobbyData(id, "ping"));
                 if (string.IsNullOrEmpty(l.Name)) l.Name = "Lobby " + (id.m_SteamID % 10000);
+                if (id == own) l.Name += " (yours)";
                 Found.Add(l);
             }
             if (Plugin.DevKeys) AddFakes();
@@ -146,6 +150,7 @@ namespace HQOnline
         {
             if (l == null) return;
             if (l.Fake) { if (Plugin.Inst != null) Plugin.Inst.Say("That is a test row (devkeys.txt): it cannot be joined.", 3f); return; }
+            if (l.Id == net.Lobby) { if (Plugin.Inst != null) Plugin.Inst.Say("That is your own lobby.", 3f); return; }
             Log("joining " + l.Name + " " + l.Id);
             net.JoinListed(l.Id, l.Host);
         }
