@@ -31,7 +31,7 @@ namespace HQOnline
     public static class MenuButton
     {
         const string Scene = "TempMenu", Source = "Button (1) online", Name = "Button HQOnline";
-        const float ColumnX = 620f;      // the member list, right of the buttons
+        const float ColumnX = 560f;      // the member list, right of the buttons
         const float Small = 0.6f;        // size of the text rows
         const float RowStep = 38f;
         static readonly string[] Below = { "Button (1) training", "Button (1) Options", "Button Credits", "Button (2) quit" };
@@ -310,9 +310,9 @@ namespace HQOnline
                 float textW = t.preferredWidth * scaleX;
                 float cx = (a.x + c.x) * 0.5f, left, right;
                 var al = t.alignment;
-                if (al == TextAnchor.UpperLeft || al == TextAnchor.MiddleLeft || al == TextAnchor.LowerLeft) { left = a.x; right = a.x + Mathf.Max(w, textW); }
-                else if (al == TextAnchor.UpperRight || al == TextAnchor.MiddleRight || al == TextAnchor.LowerRight) { right = c.x; left = c.x - Mathf.Max(w, textW); }
-                else { float half = Mathf.Max(w, textW) * 0.5f; left = cx - half; right = cx + half; }
+                if (al == TextAnchor.UpperLeft || al == TextAnchor.MiddleLeft || al == TextAnchor.LowerLeft) { left = a.x; right = a.x + textW; }
+                else if (al == TextAnchor.UpperRight || al == TextAnchor.MiddleRight || al == TextAnchor.LowerRight) { right = c.x; left = c.x - textW; }
+                else { float half = textW * 0.5f; left = cx - half; right = cx + half; }
                 minX = Mathf.Min(minX, left); maxX = Mathf.Max(maxX, right);
                 minY = Mathf.Min(minY, a.y); maxY = Mathf.Max(maxY, a.y + h);
                 any = true;
