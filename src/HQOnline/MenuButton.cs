@@ -38,12 +38,9 @@ namespace HQOnline
         const int MemberRows = 13;   // both lists with their headings
 
         static GameObject made, screen, mainPanel;
-        // Parchment boards behind the two columns: the main menu's painting sits right behind the
-        // lobby screen and made the text hard to read. Fitted to the text shown (FitBoards).
-        static RectTransform leftBoard, rightBoard;
-        static Text titleLabel;
-        static float nextFit;
-        static readonly Color BoardColor = new Color(0.94f, 0.88f, 0.76f, 0.92f);
+        // The main menu's painting sits right behind the lobby screen: every text of the screen gets
+        // a light parchment outline so the dark letters stand out from the drawing (Halo).
+        static readonly Color HaloColor = new Color(0.95f, 0.90f, 0.79f, 0.9f);
         static readonly Text[] memberLabels = new Text[MemberRows];
         static readonly Button[] memberBtns = new Button[MemberRows];
         static readonly Image[] memberImgs = new Image[MemberRows];
@@ -110,7 +107,7 @@ namespace HQOnline
         public static void SceneChanged()
         {
             pendingClick = null; verifyAt = -1f; optionsPanel = null;
-            gaveUp = false; made = null; screen = null; mainPanel = null; leftBoard = rightBoard = null; titleLabel = null; open = false; navDirty = true; Keys.Capture = -1;
+            gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
             for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
             mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = null;
             inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = null;
@@ -196,8 +193,7 @@ namespace HQOnline
             Set(sideLabel, Rotation.IsSpectator(n.Self) ? "Join Players" : "Watch Instead");
             if (browsing) Lobbies(); else Members();
             Set(hintLabel, Hint());
-            if (navDirty) { Layout(); Navigate(); nextFit = 0f; }
-            if (Time.realtimeSinceStartup >= nextFit) { nextFit = Time.realtimeSinceStartup + 0.25f; FitBoards(); }
+            if (navDirty) { Layout(); Navigate(); }
             var es = EventSystem.current;
             if (es)
             {
@@ -264,64 +260,17 @@ namespace HQOnline
             }
         }
 
-        static RectTransform Board(Transform parent, string name)
+        static void Halo(GameObject root)
         {
-            var go = new GameObject(name, typeof(RectTransform), typeof(Image));
-            var rt = (RectTransform)go.transform;
-            rt.SetParent(parent, false);
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 0.5f);
-            var img = go.GetComponent(typeof(Image)) as Image;
-            img.color = BoardColor;
-            img.raycastTarget = false;
-            rt.SetAsFirstSibling();
-            return rt;
-        }
-
-        // Each board covers the text of its column (as wide as the text really is, which can be
-        // wider than the copied button) plus a margin.
-        static readonly Vector3[] corners = new Vector3[4];
-        static void FitBoards()
-        {
-            if (!screen) return;
-            var st = screen.transform;
-            var lt = new List<Text>();
-            lt.Add(titleLabel); lt.Add(statusLabel); lt.Add(hintLabel);
-            foreach (var b in navOrder) if (b && b.gameObject.activeSelf) lt.Add(b.GetComponentInChildren(typeof(Text), true) as Text);
-            Fit(leftBoard, st, lt);
-            var rtx = new List<Text>();
-            rtx.Add(countLabel);
-            foreach (var m in memberLabels) if (m && !string.IsNullOrEmpty(m.text)) rtx.Add(m);
-            Fit(rightBoard, st, rtx);
-        }
-
-        static void Fit(RectTransform board, Transform space, List<Text> texts)
-        {
-            if (!board) return;
-            float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
-            bool any = false;
-            foreach (var t in texts)
+            foreach (var c in root.GetComponentsInChildren(typeof(Text), true))
             {
-                if (!t || !t.gameObject.activeInHierarchy || string.IsNullOrEmpty(t.text)) continue;
-                var r = t.rectTransform;
-                r.GetWorldCorners(corners);
-                Vector3 a = space.InverseTransformPoint(corners[0]), c = space.InverseTransformPoint(corners[2]);
-                float h = c.y - a.y, w = c.x - a.x;
-                float scaleX = r.rect.width > 0.01f ? w / r.rect.width : 1f;
-                float textW = t.preferredWidth * scaleX;
-                float cx = (a.x + c.x) * 0.5f, left, right;
-                var al = t.alignment;
-                if (al == TextAnchor.UpperLeft || al == TextAnchor.MiddleLeft || al == TextAnchor.LowerLeft) { left = a.x; right = a.x + textW; }
-                else if (al == TextAnchor.UpperRight || al == TextAnchor.MiddleRight || al == TextAnchor.LowerRight) { right = c.x; left = c.x - textW; }
-                else { float half = textW * 0.5f; left = cx - half; right = cx + half; }
-                minX = Mathf.Min(minX, left); maxX = Mathf.Max(maxX, right);
-                minY = Mathf.Min(minY, a.y); maxY = Mathf.Max(maxY, a.y + h);
-                any = true;
+                var t = (Text)c;
+                // Two outlines: a wide soft one and a tight one, so thin strokes stay readable too.
+                var wide = t.gameObject.AddComponent(typeof(Outline)) as Outline;
+                if (wide) { wide.effectColor = new Color(HaloColor.r, HaloColor.g, HaloColor.b, 0.55f); wide.effectDistance = new Vector2(3.5f, -3.5f); }
+                var tight = t.gameObject.AddComponent(typeof(Outline)) as Outline;
+                if (tight) { tight.effectColor = HaloColor; tight.effectDistance = new Vector2(1.5f, -1.5f); }
             }
-            board.gameObject.SetActive(any);
-            if (!any) return;
-            const float pad = 28f;
-            board.localPosition = new Vector3((minX + maxX) * 0.5f, (minY + maxY) * 0.5f, 0f);
-            board.sizeDelta = new Vector2(maxX - minX + pad * 2f, maxY - minY + pad * 2f);
         }
 
         static void Show(Button b, bool on)
@@ -568,9 +517,7 @@ namespace HQOnline
             var left = new Vector2(src.anchoredPosition.x, topY);
             var right = new Vector2(src.anchoredPosition.x + ColumnX, topY);
             Button b;
-            leftBoard = Board(t, "Board Left");
-            rightBoard = Board(t, "Board Right");
-            titleLabel = Copy(src, t, "Title", left, 1.2f, "ONLINE LOBBY", null, out b);
+            Copy(src, t, "Title", left, 1.2f, "ONLINE LOBBY", null, out b);
             statusLabel = TextRow(src, t, "Status", left - down, Small);
             inviteLabel = Copy(src, t, "Button Invite", left - down * 2f, 1f, "Create Lobby", () => { if (!Net.Lobby.IsValid()) Net.Host(); else Net.Invite(); }, out inviteBtn);
             publicLabel = Copy(src, t, "Button Public", left - down * 3f, 1f, "Lobby: Friends Only", () => Net.SetPublic(!(Net.Lobby.IsValid() ? Net.IsPublic : Net.PublicPref)), out publicBtn);
@@ -592,6 +539,7 @@ namespace HQOnline
                 if (memberBtns[i]) { memberImgs[i] = memberBtns[i].GetComponent(typeof(Image)) as Image; memberBtns[i].enabled = false; if (memberImgs[i]) memberImgs[i].enabled = false; }
             }
             hintLabel = TextRow(src, t, "Hint", left - down * 9.5f, Small);
+            Halo(scr);
             scr.SetActive(false);
 
             mainLabel = Copy(src, panel, Name, src.anchoredPosition - down, 1f, "Online Versus", Open, out onlineBtn);
