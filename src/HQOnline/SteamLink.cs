@@ -1,6 +1,7 @@
 // Steam lobby + peer-to-peer messages between the players.
 //
-// The host creates a friends-only lobby (up to MaxMembers) and invites through the Steam overlay.
+// The host creates a friends-only or public lobby (up to MaxMembers) and invites through the Steam
+// overlay; a public one can also be found and joined from the lobby screen (LobbyBrowser).
 // The host's game always runs the fight. Who plays P1 and P2 is decided by Lobby.cs (seats, a
 // waiting line, winner stays); everyone else watches: the same mirror as a player's game, but
 // nothing it sends changes the fight. On the host, Peer is just the first member (the one the
@@ -299,13 +300,52 @@ namespace HQOnline
         }
 
         // ---------- lobby ----------
+        // Public (anyone with the same version can find it in Find Lobby) or friends only. Chosen
+        // on the lobby screen before or after creating the lobby; the host can switch it any time.
+        public bool PublicPref;
+        public bool IsPublic;   // the lobby this game hosts is public now
+
         public void Host()
         {
             if (!Ready) return;
             Leave();
-            crCreate.Set(SteamMatchmaking.CreateLobby(ELobbyType.k_ELobbyTypeFriendsOnly, MaxMembers));
+            crCreate.Set(SteamMatchmaking.CreateLobby(PublicPref ? ELobbyType.k_ELobbyTypePublic : ELobbyType.k_ELobbyTypeFriendsOnly, MaxMembers));
             Status = "creating lobby...";
-            Log("create lobby");
+            Log("create " + (PublicPref ? "public" : "friends-only") + " lobby");
+        }
+
+        public void SetPublic(bool on)
+        {
+            PublicPref = on;
+            if (Role != NetRole.Host || !Lobby.IsValid() || IsPublic == on) return;
+            if (SteamMatchmaking.SetLobbyType(Lobby, on ? ELobbyType.k_ELobbyTypePublic : ELobbyType.k_ELobbyTypeFriendsOnly))
+            {
+                IsPublic = on;
+                Log("lobby is now " + (on ? "public" : "friends only"));
+                PublishLobbyData();
+            }
+            else Log("could not change the lobby type");
+        }
+
+        // Host: what Find Lobby shows about this lobby (LobbyBrowser). Only changed values are sent.
+        readonly System.Collections.Generic.Dictionary<string, string> published = new System.Collections.Generic.Dictionary<string, string>();
+        float nextPublish;
+        void PublishLobbyData()
+        {
+            nextPublish = Time.realtimeSinceStartup + 2f;
+            if (Role != NetRole.Host || !Lobby.IsValid()) return;
+            SetData(LobbyBrowser.Key, Msg.Proto.ToString());
+            SetData("host", self.m_SteamID.ToString());
+            SetData("name", Me);
+            SetData("ver", Boot.Version);
+            SetData("state", Match.Linked || Match.HostInMatch ? "match" : "lobby");
+            if (!published.ContainsKey("ping")) { var loc = LobbyBrowser.LocalPingLocation(); if (loc.Length > 0) SetData("ping", loc); }
+        }
+        void SetData(string key, string value)
+        {
+            string old;
+            if (published.TryGetValue(key, out old) && old == value) return;
+            if (SteamMatchmaking.SetLobbyData(Lobby, key, value)) published[key] = value;
         }
 
         // Everyone in the lobby (this game included), in Steam's order.
@@ -335,6 +375,15 @@ namespace HQOnline
             Log("join lobby " + lobby);
         }
 
+        // Find Lobby: join a public lobby. Its host is usually not a Steam friend, so its first
+        // message is accepted by the id the lobby data gave (OnSessionRequest).
+        CSteamID joinHost = CSteamID.Nil;
+        public void JoinListed(CSteamID lobby, CSteamID host)
+        {
+            Join(lobby);
+            joinHost = host;
+        }
+
         public void Leave()
         {
             if (Peer.IsValid() || watchers.Count > 0)
@@ -345,7 +394,8 @@ namespace HQOnline
             }
             watchers.Clear(); Watching = false;
             if (Lobby.IsValid()) { SteamMatchmaking.LeaveLobby(Lobby); Log("left lobby " + Lobby); }
-            Lobby = CSteamID.Nil; Peer = CSteamID.Nil; PeerName = ""; PeerProto = 0;
+            Lobby = CSteamID.Nil; Peer = CSteamID.Nil; PeerName = ""; PeerProto = 0; joinHost = CSteamID.Nil;
+            IsPublic = false; published.Clear();
             Role = NetRole.None; RttMs = -1f; LastHeard = -1f; SteamPing = -1; route = "";
             if (Ready) Status = "ready";
         }
@@ -401,8 +451,11 @@ namespace HQOnline
         {
             if (ioFailure || r.m_eResult != EResult.k_EResultOK) { Status = "lobby failed: " + r.m_eResult; Log(Status); return; }
             Lobby = new CSteamID(r.m_ulSteamIDLobby);
-            SteamMatchmaking.SetLobbyData(Lobby, "hqonline", Msg.Proto.ToString());
-            Log("lobby created " + Lobby);   // friends are invited from the lobby screen (MenuButton)
+            published.Clear();
+            IsPublic = PublicPref;
+            Role = NetRole.Host;   // LobbyEnter_t confirms it; the data can go out now
+            PublishLobbyData();
+            Log("lobby created " + Lobby + (IsPublic ? " (public)" : " (friends only)"));   // friends are invited from the lobby screen (MenuButton)
         }
 
         void OnJoinRequested(GameLobbyJoinRequested_t r)
@@ -461,6 +514,7 @@ namespace HQOnline
         void SetPeer(CSteamID id)
         {
             Peer = id;
+            RequestName(id);
             PeerName = SteamFriends.GetFriendPersonaName(Peer);
             PeerProto = 0; RttMs = -1f; LastHeard = -1f; SteamPing = -1; route = "";
             Log("peer " + PeerName + " " + Peer + (Role == NetRole.Host ? " (opponent)" : " (host)"));
@@ -469,6 +523,7 @@ namespace HQOnline
 
         void AddWatcher(CSteamID id)
         {
+            RequestName(id);
             var w = new Watcher { Id = id, Name = SteamFriends.GetFriendPersonaName(id) };
             watchers.Add(w);
             Log(w.Name + " " + id + " joined the lobby to watch (" + watchers.Count + " watching)");
@@ -529,7 +584,8 @@ namespace HQOnline
             // waits for a friend. Not otherwise: after leaving, the other game's leftover messages
             // re-opened the session and pulled the player back in (0.6.1 test).
             bool friend = SteamFriends.HasFriend(who, EFriendFlags.k_EFriendFlagImmediate);
-            if (who == Peer || IsLobbyMember(who) || (friend && (joining || (Lobby.IsValid() && !Peer.IsValid()))))
+            bool listedHost = joining && joinHost.IsValid() && who == joinHost;
+            if (who == Peer || IsLobbyMember(who) || listedHost || (friend && (joining || (Lobby.IsValid() && !Peer.IsValid()))))
             { SteamNetworkingMessages.AcceptSessionWithUser(ref r.m_identityRemote); Log("session accepted " + who); }
             else Log("session from " + who + " ignored (" + (friend ? "not in our lobby" : "not a friend") + ")");
         }
@@ -541,6 +597,19 @@ namespace HQOnline
             SteamNetworkingMessages.CloseSessionWithUser(ref id);
             if (id.GetSteamID() == Peer) { PeerProto = 0; RttMs = -1f; SteamPing = -1; route = ""; nextHello = 0f; UpdateStatus(); }
             else { var w = FindWatcher(id.GetSteamID()); if (w != null) { w.Proto = 0; w.NextHello = 0f; } }
+        }
+
+        // Someone from a public lobby is usually not a friend: Steam knows their name only after
+        // asking for it (true = still loading). The names are read again every 2 s (RefreshNames).
+        static void RequestName(CSteamID id)
+        {
+            try { SteamFriends.RequestUserInformation(id, true); } catch (Exception) { }
+        }
+
+        void RefreshNames()
+        {
+            if (Peer.IsValid()) PeerName = SteamFriends.GetFriendPersonaName(Peer);
+            foreach (var w in watchers) w.Name = SteamFriends.GetFriendPersonaName(w.Id);
         }
 
         bool IsLobbyMember(CSteamID who)
@@ -646,6 +715,11 @@ namespace HQOnline
                 Ready = false; broken = true; Status = "online stopped after an error (see log)";
                 Log("pump failed, networking stopped: " + e);
                 return;
+            }
+            if (Lobby.IsValid() && Time.realtimeSinceStartup >= nextPublish)
+            {
+                try { PublishLobbyData(); RefreshNames(); }
+                catch (Exception e) { Log("lobby data update failed: " + e.Message); }
             }
             if (Peer.IsValid() && PeerProto == 0 && Time.realtimeSinceStartup >= nextHello) SendHello();
             foreach (var x in watchers) if (x.Proto == 0 && Time.realtimeSinceStartup >= x.NextHello) SendHelloTo(x);

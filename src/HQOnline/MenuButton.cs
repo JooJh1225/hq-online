@@ -9,6 +9,9 @@
 //     MainPanel is hidden while the lobby screen is up (and hidden again if the game's menu
 //     logic turns it back on). Left: the title, a status line and the buttons (Create Lobby or
 //     Invite Friend, Start Match for the host, Watch Instead / Join Players, Leave Lobby, Back).
+//     Create Lobby makes a friends-only or public lobby (the Lobby: button switches; the host can
+//     switch it later too). Find Lobby lists the public lobbies of this version on the right
+//     (LobbyBrowser); selecting one joins it.
 //     Right: who is in the lobby in two lists, Players (P1, P2, then the waiting line) and
 //     Spectators, with ping and version. Anyone moves itself between the lists; the host can
 //     also select a name to move that member (Rotation). Back, Esc or the pad's B button closes
@@ -41,8 +44,11 @@ namespace HQOnline
         static readonly Steamworks.CSteamID[] rowIds = new Steamworks.CSteamID[MemberRows];
         static readonly List<KeyValuePair<string, Steamworks.CSteamID>> rows = new List<KeyValuePair<string, Steamworks.CSteamID>>();
         static readonly List<Steamworks.CSteamID> lobbyMembers = new List<Steamworks.CSteamID>();
-        static Text mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel;
-        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn;
+        static Text mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel;
+        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn, publicBtn, findBtn;
+        static Vector2 leftTop, stepDown;
+        static bool browsing;
+        static float nextBrowse;
         static readonly List<Button> navOrder = new List<Button>();
         static bool open, navDirty = true, wasInLobby;
         static float next;
@@ -100,8 +106,9 @@ namespace HQOnline
             pendingClick = null; verifyAt = -1f; optionsPanel = null;
             gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
             for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
-            mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = null;
-            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = null;
+            mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = null;
+            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = null;
+            browsing = false;
             navOrder.Clear();
         }
 
@@ -118,15 +125,18 @@ namespace HQOnline
                 if (n.Role == NetRole.Host) return "Ready: press Start Match";
                 return "Waiting for " + n.PeerName + " to start";
             }
-            if (n.Lobby.IsValid()) return n.Role == NetRole.Host ? "Lobby open: invite friends" : "Joining the lobby...";
-            return n.Ready ? "No lobby yet: create one" : "Steam is not ready";
+            if (n.Lobby.IsValid()) return n.Role == NetRole.Host ? (n.IsPublic ? "Public lobby open: invite friends or wait" : "Lobby open: invite friends") : "Joining the lobby...";
+            if (browsing) return LobbyBrowser.Busy ? "Looking for lobbies..." : LobbyBrowser.Error.Length > 0 ? LobbyBrowser.Error : "Public lobbies (" + Boot.Version + ")";
+            return n.Ready ? "No lobby yet: create or find one" : "Steam is not ready";
         }
 
         // Who plays next, once two are seated.
         static string Hint()
         {
             var n = Net;
-            if (!n.Lobby.IsValid()) return "Create a lobby, then invite friends from Steam.";
+            if (!n.Lobby.IsValid() && browsing) return "Select a lobby to join it. Find Lobby again to refresh.";
+            if (!n.Lobby.IsValid()) return n.PublicPref ? "Create a public lobby: anyone with HQ Online " + Boot.Version + " can find and join it."
+                : "Create a lobby, then invite friends from Steam. Or find a public lobby.";
             if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid())
             {
                 string pair = Rotation.Name(n, Rotation.Seat[0]) + " vs " + Rotation.Name(n, Rotation.Seat[1]);
@@ -150,7 +160,7 @@ namespace HQOnline
                 if (!open) { Keys.Capture = -1; return; }
                 if (mainPanel && mainPanel.activeSelf) mainPanel.SetActive(false);   // the game's menu logic turned it back on
                 Refresh();
-                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) Close();
+                if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) Back();
                 return;
             }
             if (gaveUp || Time.realtimeSinceStartup < next) return;
@@ -166,20 +176,84 @@ namespace HQOnline
             var n = Net;
             bool inLobby = n.Lobby.IsValid();
             Set(statusLabel, Status());
-            Set(inviteLabel, inLobby ? "Invite Friend" : "Create Lobby");
+            if (inLobby) browsing = false;
+            if (browsing && !LobbyBrowser.Busy && Time.realtimeSinceStartup >= nextBrowse) Browse();
+            Set(inviteLabel, inLobby ? "Invite Friend" : n.PublicPref ? "Create Public Lobby" : "Create Lobby");
+            bool canSwitch = !inLobby || n.Role == NetRole.Host;
+            Show(publicBtn, canSwitch);
+            Set(publicLabel, (inLobby ? n.IsPublic : n.PublicPref) ? "Lobby: Public" : "Lobby: Friends Only");
+            Show(findBtn, !inLobby);
+            Set(findLabel, browsing ? "Refresh List" : "Find Lobby");
             Show(leaveBtn, inLobby);
             Show(startBtn, inLobby && n.Role == NetRole.Host);
             Show(sideBtn, inLobby);
             Set(sideLabel, Rotation.IsSpectator(n.Self) ? "Join Players" : "Watch Instead");
-            Members();
+            if (browsing) Lobbies(); else Members();
             Set(hintLabel, Hint());
-            if (navDirty) Navigate();
+            if (navDirty) { Layout(); Navigate(); }
             var es = EventSystem.current;
             if (es)
             {
                 var sel = es.currentSelectedGameObject;
                 var sb = sel ? sel.GetComponent(typeof(Button)) as Button : null;
-                if (!sel || !sel.activeInHierarchy || !sel.transform.IsChildOf(screen.transform) || !sb || !sb.enabled) Select(inviteBtn);
+                if (!sel || !sel.activeInHierarchy || !sel.transform.IsChildOf(screen.transform) || !sb || !sb.enabled) Select(browsing ? findBtn : inviteBtn);
+            }
+        }
+
+        // The shown buttons one under the other, the hint below them.
+        static void Layout()
+        {
+            int k = 0;
+            foreach (var b in navOrder)
+                if (b && b.gameObject.activeSelf) ((RectTransform)b.transform).anchoredPosition = leftTop - stepDown * (2 + k++);
+            if (hintLabel && screen) RowOf(hintLabel).anchoredPosition = leftTop - stepDown * (2.5f + k);
+        }
+
+        static RectTransform RowOf(Text t)
+        {
+            // TextRow's label sits inside a copied button object; move that object.
+            var tr = t.transform;
+            while (tr.parent && tr.parent != screen.transform) tr = tr.parent;
+            return (RectTransform)tr;
+        }
+
+        static void Back()
+        {
+            if (browsing && !Net.Lobby.IsValid()) { browsing = false; navDirty = true; return; }
+            Close();
+        }
+
+        // Find Lobby: (re)ask Steam for the open lobbies; the list shows on the right.
+        static void Browse()
+        {
+            if (Net.Lobby.IsValid()) return;
+            browsing = true; navDirty = true;
+            nextBrowse = Time.realtimeSinceStartup + 15f;   // and again every 15 s while the list is up
+            LobbyBrowser.Refresh(Net);
+        }
+
+        static readonly List<LobbyInfo> rowLobbies = new List<LobbyInfo>();
+
+        // The public lobbies in place of the member lists.
+        static void Lobbies()
+        {
+            rows.Clear(); rowLobbies.Clear();
+            var nil = Steamworks.CSteamID.Nil;
+            var found = LobbyBrowser.Found;
+            Row(LobbyBrowser.Busy && found.Count == 0 ? "SEARCHING..." : "OPEN LOBBIES  " + found.Count, nil); rowLobbies.Add(null);
+            foreach (var l in found) { Row(LobbyBrowser.Line(l), nil); rowLobbies.Add(l); }
+            if (found.Count == 0 && !LobbyBrowser.Busy) { Row("      none right now: create a public lobby", nil); rowLobbies.Add(null); }
+            Set(countLabel, "Find Lobby");
+            for (int i = 0; i < MemberRows; i++)
+            {
+                if (!memberLabels[i]) continue;
+                string text = i < rows.Count ? rows[i].Key : "";
+                if (i == MemberRows - 1 && rows.Count > MemberRows) text = "... " + (rows.Count - MemberRows + 1) + " more";
+                Set(memberLabels[i], text);
+                rowIds[i] = nil;
+                bool click = i < rowLobbies.Count && rowLobbies[i] != null && !(i == MemberRows - 1 && rows.Count > MemberRows);
+                var b = memberBtns[i];
+                if (b && b.enabled != click) { b.enabled = click; if (memberImgs[i]) memberImgs[i].enabled = click; navDirty = true; }
             }
         }
 
@@ -290,6 +364,12 @@ namespace HQOnline
         static void RowClick(int i)
         {
             var n = Net;
+            if (browsing)
+            {
+                if (n.Lobby.IsValid() || i < 0 || i >= rowLobbies.Count || rowLobbies[i] == null) return;
+                LobbyBrowser.Join(n, rowLobbies[i]);
+                return;
+            }
             if (n.Role != NetRole.Host || i < 0 || i >= MemberRows || !rowIds[i].IsValid()) return;
             var id = rowIds[i];
             Rotation.Request(n, id, !Rotation.IsSpectator(id));
@@ -424,11 +504,14 @@ namespace HQOnline
             Copy(src, t, "Title", left, 1.2f, "ONLINE LOBBY", null, out b);
             statusLabel = TextRow(src, t, "Status", left - down, Small);
             inviteLabel = Copy(src, t, "Button Invite", left - down * 2f, 1f, "Create Lobby", () => { if (!Net.Lobby.IsValid()) Net.Host(); else Net.Invite(); }, out inviteBtn);
-            Copy(src, t, "Button Start", left - down * 3f, 1f, "Start Match", StartMatch, out startBtn);
-            sideLabel = Copy(src, t, "Button Side", left - down * 4f, 1f, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);
-            Copy(src, t, "Button Leave", left - down * 5f, 1f, "Leave Lobby", () => Net.Leave(), out leaveBtn);
-            Copy(src, t, "Button Back", left - down * 6f, 1f, "Back", Close, out backBtn);
-            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(startBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
+            publicLabel = Copy(src, t, "Button Public", left - down * 3f, 1f, "Lobby: Friends Only", () => Net.SetPublic(!(Net.Lobby.IsValid() ? Net.IsPublic : Net.PublicPref)), out publicBtn);
+            findLabel = Copy(src, t, "Button Find", left - down * 4f, 1f, "Find Lobby", Browse, out findBtn);
+            Copy(src, t, "Button Start", left - down * 5f, 1f, "Start Match", StartMatch, out startBtn);
+            sideLabel = Copy(src, t, "Button Side", left - down * 6f, 1f, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);
+            Copy(src, t, "Button Leave", left - down * 7f, 1f, "Leave Lobby", () => Net.Leave(), out leaveBtn);
+            Copy(src, t, "Button Back", left - down * 8f, 1f, "Back", Back, out backBtn);
+            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(publicBtn); navOrder.Add(findBtn); navOrder.Add(startBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
+            leftTop = left; stepDown = down;
 
             countLabel = Copy(src, t, "Lobby", right, 1f, "Lobby", null, out b);
             var listTop = right - down;
@@ -439,7 +522,7 @@ namespace HQOnline
                 if (memberLabels[i]) { memberLabels[i].horizontalOverflow = HorizontalWrapMode.Overflow; memberLabels[i].verticalOverflow = VerticalWrapMode.Overflow; }
                 if (memberBtns[i]) { memberImgs[i] = memberBtns[i].GetComponent(typeof(Image)) as Image; memberBtns[i].enabled = false; if (memberImgs[i]) memberImgs[i].enabled = false; }
             }
-            hintLabel = TextRow(src, t, "Hint", left - down * 7.5f, Small);
+            hintLabel = TextRow(src, t, "Hint", left - down * 9.5f, Small);
             scr.SetActive(false);
 
             mainLabel = Copy(src, panel, Name, src.anchoredPosition - down, 1f, "Online Versus", Open, out onlineBtn);

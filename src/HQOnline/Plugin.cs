@@ -73,7 +73,7 @@ namespace HQOnline
             Info(DevKeys ? "developer keys on. F8 = dump, F9 = start/stop recording, F10 = P2 test. Output: " + outDir : "developer keys off");
         }
 
-        static bool DevKeys;
+        internal static bool DevKeys;
 
         void Note(string s)
         {
