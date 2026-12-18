@@ -36,7 +36,8 @@ namespace HQOnline
         public const string Scene = "TempMenu";
         const string Source = "Button (1) online", Name = "Button HQOnline";
         const float ColumnX = 560f;      // the member list, right of the buttons
-        const float Small = 0.6f;        // size of the text rows
+        const float Big = 0.88f;         // size of the lobby screen's buttons (the game's menu is 1)
+        const float Small = 0.55f;       // size of the text rows
         const float RowStep = 38f;
         static readonly string[] Below = { "Button (1) training", "Button (1) Options", "Button Credits", "Button (2) quit" };
         const int MemberRows = 13;   // both lists with their headings
@@ -331,9 +332,9 @@ namespace HQOnline
                 var t = (Text)c;
                 // Two outlines: a wide soft one and a tight one, so thin strokes stay readable too.
                 var wide = t.gameObject.AddComponent(typeof(Outline)) as Outline;
-                if (wide) { wide.effectColor = new Color(HaloColor.r, HaloColor.g, HaloColor.b, 0.55f); wide.effectDistance = new Vector2(3.5f, -3.5f); }
+                if (wide) { wide.effectColor = new Color(HaloColor.r, HaloColor.g, HaloColor.b, 0.4f); wide.effectDistance = new Vector2(2f, -2f); }
                 var tight = t.gameObject.AddComponent(typeof(Outline)) as Outline;
-                if (tight) { tight.effectColor = HaloColor; tight.effectDistance = new Vector2(1.5f, -1.5f); }
+                if (tight) { tight.effectColor = HaloColor; tight.effectDistance = new Vector2(1f, -1f); }
             }
         }
 
@@ -668,31 +669,31 @@ namespace HQOnline
             var left = new Vector2(src.anchoredPosition.x, topY);
             var right = new Vector2(src.anchoredPosition.x + ColumnX, topY);
             Button b;
-            Copy(src, t, "Title", left, 1.2f, "ONLINE LOBBY", null, out b);
+            Copy(src, t, "Title", left, 1.1f, "ONLINE LOBBY", null, out b);
             statusLabel = TextRow(src, t, "Status", left - down, Small);
-            inviteLabel = Copy(src, t, "Button Invite", left - down * 2f, 1f, "Create Lobby", () => { if (!Net.Lobby.IsValid()) Net.Host(); else Net.Invite(); }, out inviteBtn);
-            publicLabel = Copy(src, t, "Button Public", left - down * 3f, 1f, "Lobby: Friends Only", () => Net.SetPublic(!(Net.Lobby.IsValid() ? Net.IsPublic : Net.PublicPref)), out publicBtn);
-            findLabel = Copy(src, t, "Button Find", left - down * 4f, 1f, "Find Lobby", Browse, out findBtn);
-            directLabel = Copy(src, t, "Button Direct", left - down * 5f, 1f, "Direct with Friends: On", () => Net.DirectWithFriends = !Net.DirectWithFriends, out directBtn);
-            readyLabel = Copy(src, t, "Button Start", left - down * 5f, 1f, "Ready", () => ReadyCheck.Toggle(Net), out startBtn);
-            turnsLabel = Copy(src, t, "Button Turns", left - down * 5f, 1f, "Turns: Winner Stays", () => Rotation.HostPicks = !Rotation.HostPicks, out turnsBtn);
-            Copy(src, t, "Button Test", left - down * 5f, 1f, "Add Test Player", AddTest, out testBtn);
-            sideLabel = Copy(src, t, "Button Side", left - down * 6f, 1f, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);
-            Copy(src, t, "Button Leave", left - down * 7f, 1f, "Leave Lobby", () => Net.Leave(), out leaveBtn);
-            Copy(src, t, "Button Back", left - down * 8f, 1f, "Back", Back, out backBtn);
+            inviteLabel = Copy(src, t, "Button Invite", left - down * 2f, Big, "Create Lobby", () => { if (!Net.Lobby.IsValid()) Net.Host(); else Net.Invite(); }, out inviteBtn);
+            publicLabel = Copy(src, t, "Button Public", left - down * 3f, Big, "Lobby: Friends Only", () => Net.SetPublic(!(Net.Lobby.IsValid() ? Net.IsPublic : Net.PublicPref)), out publicBtn);
+            findLabel = Copy(src, t, "Button Find", left - down * 4f, Big, "Find Lobby", Browse, out findBtn);
+            directLabel = Copy(src, t, "Button Direct", left - down * 5f, Big, "Direct with Friends: On", () => Net.DirectWithFriends = !Net.DirectWithFriends, out directBtn);
+            readyLabel = Copy(src, t, "Button Start", left - down * 5f, Big, "Ready", () => ReadyCheck.Toggle(Net), out startBtn);
+            turnsLabel = Copy(src, t, "Button Turns", left - down * 5f, Big, "Turns: Winner Stays", () => Rotation.HostPicks = !Rotation.HostPicks, out turnsBtn);
+            Copy(src, t, "Button Test", left - down * 5f, Big, "Add Test Player", AddTest, out testBtn);
+            sideLabel = Copy(src, t, "Button Side", left - down * 6f, Big, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);
+            Copy(src, t, "Button Leave", left - down * 7f, Big, "Leave Lobby", () => Net.Leave(), out leaveBtn);
+            Copy(src, t, "Button Back", left - down * 8f, Big, "Back", Back, out backBtn);
             // The player menu (host), in the same column; Layout places whichever buttons are shown.
-            Copy(src, t, "Button Sub P1", left - down * 2f, 1f, "Make P1 (left)", () => SubAct(0), out subP1);
-            Copy(src, t, "Button Sub P2", left - down * 2f, 1f, "Make P2 (right)", () => SubAct(1), out subP2);
-            subMoveLabel = Copy(src, t, "Button Sub Move", left - down * 2f, 1f, "Move to Spectators", () => SubAct(2), out subMove);
-            Copy(src, t, "Button Sub Skip", left - down * 2f, 1f, "Skip Turn", () => SubAct(3), out subSkip);
-            subKickLabel = Copy(src, t, "Button Sub Kick", left - down * 2f, 1f, "Remove from Lobby", () => SubAct(4), out subKick);
-            Copy(src, t, "Button Sub Back", left - down * 2f, 1f, "Back", () => CloseMenu(), out subBack);
+            Copy(src, t, "Button Sub P1", left - down * 2f, Big, "Make P1 (left)", () => SubAct(0), out subP1);
+            Copy(src, t, "Button Sub P2", left - down * 2f, Big, "Make P2 (right)", () => SubAct(1), out subP2);
+            subMoveLabel = Copy(src, t, "Button Sub Move", left - down * 2f, Big, "Move to Spectators", () => SubAct(2), out subMove);
+            Copy(src, t, "Button Sub Skip", left - down * 2f, Big, "Skip Turn", () => SubAct(3), out subSkip);
+            subKickLabel = Copy(src, t, "Button Sub Kick", left - down * 2f, Big, "Remove from Lobby", () => SubAct(4), out subKick);
+            Copy(src, t, "Button Sub Back", left - down * 2f, Big, "Back", () => CloseMenu(), out subBack);
             foreach (var sb in new[] { subP1, subP2, subMove, subSkip, subKick, subBack }) if (sb) sb.gameObject.SetActive(false);
             navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(publicBtn); navOrder.Add(findBtn); navOrder.Add(directBtn); navOrder.Add(startBtn); navOrder.Add(turnsBtn); navOrder.Add(testBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
             navOrder.Add(subP1); navOrder.Add(subP2); navOrder.Add(subMove); navOrder.Add(subSkip); navOrder.Add(subKick); navOrder.Add(subBack);
             leftTop = left; stepDown = down;
 
-            countLabel = Copy(src, t, "Lobby", right, 1f, "Lobby", null, out b);
+            countLabel = Copy(src, t, "Lobby", right, Big, "Lobby", null, out b);
             var listTop = right - down;
             for (int i = 0; i < MemberRows; i++)
             {
