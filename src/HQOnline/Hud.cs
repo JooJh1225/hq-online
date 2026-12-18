@@ -18,13 +18,28 @@ namespace HQOnline
         static int frames;
         static float since;
 
+        // The font most of the game's own texts on screen use. Unity's built-in fonts (Arial,
+        // LegacySansSerif, LegacyRuntime) and the mod's own texts do not count: up to 0.13.0 the
+        // banner, made before a game font was found, used LegacyRuntime and was then taken for the
+        // game's font itself, so the banner kept a different font from the menus.
+        static bool Builtin(Font f) { return !f || f.name == "Arial" || f.name.StartsWith("Legacy"); }
+
         static void FindFont()
         {
             if (font || Time.realtimeSinceStartup < fontTry) return;
             fontTry = Time.realtimeSinceStartup + 2f;
+            var count = new System.Collections.Generic.Dictionary<Font, int>();
             foreach (var t in Object.FindObjectsOfType<Text>())
-                if (t && t.font && t != text && t.font.name != "Arial" && t.font.name != "LegacySansSerif") { font = t.font; break; }
-            if (font) { Boot.Log("[hud] font: " + font.name); if (text) text.font = font; }
+            {
+                if (!t || t == text || t == banner || Builtin(t.font) || !t.gameObject.activeInHierarchy) continue;
+                int c; count.TryGetValue(t.font, out c); count[t.font] = c + 1;
+            }
+            int best = 0;
+            foreach (var kv in count) if (kv.Value > best) { best = kv.Value; font = kv.Key; }
+            if (!font) return;
+            Boot.Log("[hud] font: " + font.name + " (" + best + " texts)");
+            if (text) text.font = font;
+            if (banner) banner.font = font;
         }
 
         static void Make()
@@ -111,7 +126,7 @@ namespace HQOnline
             go.transform.SetParent(bannerRoot.transform, false);
             var rt = (RectTransform)go.transform;
             rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(0.5f, 1f);
-            rt.anchoredPosition = new Vector2(0f, -60f);
+            rt.anchoredPosition = new Vector2(0f, -190f);   // below the top edge, above the menus and the fighters
             rt.sizeDelta = new Vector2(1700f, 140f);
             banner = go.AddComponent<Text>();
             banner.alignment = TextAnchor.UpperCenter;
