@@ -43,6 +43,24 @@ namespace HQOnline
         const int MemberRows = 13;   // both lists with their headings
 
         static GameObject made, screen, mainPanel;
+        // The main menu's ink drawings (GraphicsBlend: the changing pictures on the right) and the
+        // sabre shadow (PanelBackground/ImageCienSzabli) sit behind the member list and made it hard
+        // to read: hidden while the lobby screen is up, back when it closes. The parchment stays.
+        static readonly GameObject[] art = new GameObject[2];
+        static readonly bool[] artWasOn = new bool[2];
+        static bool artHidden;
+
+        static void HideArt(bool hide)
+        {
+            if (hide == artHidden) { if (hide) for (int i = 0; i < art.Length; i++) if (art[i] && art[i].activeSelf) art[i].SetActive(false); return; }
+            artHidden = hide;
+            for (int i = 0; i < art.Length; i++)
+            {
+                if (!art[i]) continue;
+                if (hide) { artWasOn[i] = art[i].activeSelf; art[i].SetActive(false); }
+                else if (artWasOn[i]) art[i].SetActive(true);
+            }
+        }
         // The main menu's painting sits right behind the lobby screen: every text of the screen gets
         // a light parchment outline so the dark letters stand out from the drawing (Halo).
         static readonly Color HaloColor = new Color(0.95f, 0.90f, 0.79f, 0.9f);
@@ -91,6 +109,7 @@ namespace HQOnline
             if (!main || !btn || !optionsPanel) { Boot.Log("[menu] fight panel, vs. Player button or rules panel missing: rules panel not opened"); return false; }
             open = false;
             if (screen) screen.SetActive(false);
+            HideArt(false);
             main.gameObject.SetActive(false);
             fight.gameObject.SetActive(true);
             pendingClick = btn; clickAt = Time.realtimeSinceStartup + 0.15f;
@@ -119,6 +138,7 @@ namespace HQOnline
         public static void SceneChanged()
         {
             pendingClick = null; verifyAt = -1f; optionsPanel = null;
+            art[0] = art[1] = null; artHidden = false;
             gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
             for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
             readyLabel = mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = turnsLabel = subMoveLabel = subKickLabel = null;
@@ -190,9 +210,10 @@ namespace HQOnline
                 bool inLobby = Net.Lobby.IsValid();
                 if (inLobby && !wasInLobby && !open && mainPanel && mainPanel.activeInHierarchy) Open();   // joined from a Steam invite
                 wasInLobby = inLobby;
-                if (open && !screen.activeSelf) open = false;   // something else took over the menu
+                if (open && !screen.activeSelf) { open = false; HideArt(false); }   // something else took over the menu
                 if (!open) { Keys.Capture = -1; return; }
                 if (mainPanel && mainPanel.activeSelf) mainPanel.SetActive(false);   // the game's menu logic turned it back on
+                HideArt(true);
                 Refresh();
                 if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1)) Back();
                 return;
@@ -381,6 +402,7 @@ namespace HQOnline
             if (!screen) return;
             if (mainPanel) mainPanel.SetActive(false);
             screen.SetActive(true);
+            HideArt(true);
             open = true; navDirty = true;
             Refresh();
             Select(inviteBtn);
@@ -391,6 +413,7 @@ namespace HQOnline
         {
             open = false; Keys.Capture = -1;
             if (screen) screen.SetActive(false);
+            HideArt(false);
             if (mainPanel) mainPanel.SetActive(true);
             Select(onlineBtn);
         }
@@ -714,8 +737,11 @@ namespace HQOnline
                 var r = panel.Find(n) as RectTransform;
                 if (r) { r.anchoredPosition -= down; moved++; }
             }
+            var canvasT = panel.parent;
+            var g = canvasT.Find("GraphicsBlend"); art[0] = g ? g.gameObject : null;
+            var sh = canvasT.Find("PanelBackground/ImageCienSzabli"); art[1] = sh ? sh.gameObject : null;
             screen = scr; mainPanel = panel.gameObject; made = onlineBtn.gameObject; wasInLobby = Net.Lobby.IsValid();
-            Boot.Log("[menu] online menu added to the main menu (step " + step.ToString("0.0") + ", " + moved + " buttons moved down)");
+            Boot.Log("[menu] online menu added to the main menu (step " + step.ToString("0.0") + ", " + moved + " buttons moved down; background drawings " + (art[0] ? "found" : "missing") + ", sabre shadow " + (art[1] ? "found" : "missing") + ")");
             if (Net.Lobby.IsValid()) Open();   // back in the menu with a lobby open: show it
             Update();
         }
