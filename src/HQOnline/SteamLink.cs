@@ -44,72 +44,14 @@ namespace HQOnline
         public const byte Go = 22;        // host -> guest, channel 1: U32 round seq; both start the round now
         public const byte Seats = 23;     // host -> all, channel 1: P1, P2, the waiting line, the spectators (Steam ids, U32 low/high each)
         public const byte Want = 24;      // member -> host, channel 1: U8 1 = move me to the spectators, 0 = to the players
-        public const int Proto = 12;      // bump when the wire format changes (11: Ready/Go start barrier; 12: lobby with watchers, seat in Hello)
+        public const byte Kick = 25;      // host -> member, channel 1: the host removed you from the lobby: leave it
+        public const byte Banner = 26;    // host -> all, channel 1: Str text, U8 seconds: a big line at the top of the screen (who fights next)
+        // bump when the wire format changes (11: Ready/Go start barrier; 12: lobby with watchers, seat in Hello;
+        // 13: kick, banner, checked messages, select snapshot on FsmFull)
+        public const int Proto = 13;
     }
 
-    // Little-endian writer/reader over a byte[]. The game's stripped mscorlib lacks
-    // BitConverter.ToDouble and Encoding.GetString(byte[],int,int), so this uses pointers.
-    public sealed unsafe class Wire
-    {
-        public byte[] Buf;
-        public int Pos;
-        public Wire(int cap) { Buf = new byte[cap]; }
-        public Wire(byte[] data) { Buf = data; }
-        public int Len = -1;   // bytes in Buf that are data (a reused receive buffer); -1 = all
-        public Wire Reset() { Pos = 0; return this; }
-
-        void Need(int n) { if (Pos + n > Buf.Length) Array.Resize(ref Buf, Math.Max(Buf.Length * 2, Pos + n)); }
-        public void U8(byte v) { Need(1); Buf[Pos++] = v; }
-        public void U16(ushort v) { Need(2); Buf[Pos++] = (byte)v; Buf[Pos++] = (byte)(v >> 8); }
-        public ushort RU16() { Take(2); ushort v = (ushort)(Buf[Pos] | (Buf[Pos + 1] << 8)); Pos += 2; return v; }
-        public void U32(uint v) { Need(4); fixed (byte* p = &Buf[Pos]) *(uint*)p = v; Pos += 4; }
-        public void F32(float v) { Need(4); fixed (byte* p = &Buf[Pos]) *(float*)p = v; Pos += 4; }
-        public void F64(double v) { Need(8); fixed (byte* p = &Buf[Pos]) *(double*)p = v; Pos += 8; }
-        public void I16(short v) { Need(2); fixed (byte* p = &Buf[Pos]) *(short*)p = v; Pos += 2; }
-        public void Str(string s)
-        {
-            s = s ?? "";
-            int n = Math.Min(s.Length, 4000);
-            I16((short)n);
-            for (int i = 0; i < n; i++) I16((short)s[i]);
-        }
-        public void V3(Vector3 v) { F32(v.x); F32(v.y); F32(v.z); }
-        public void Q16(Quaternion q)
-        {
-            if (q.w < 0f) { q.x = -q.x; q.y = -q.y; q.z = -q.z; q.w = -q.w; }
-            I16(Pack(q.x, 32767f)); I16(Pack(q.y, 32767f)); I16(Pack(q.z, 32767f)); I16(Pack(q.w, 32767f));
-        }
-        public void V16(Vector3 v, float scale) { I16(Pack(v.x, scale)); I16(Pack(v.y, scale)); I16(Pack(v.z, scale)); }
-        static short Pack(float f, float scale) { return (short)Mathf.Clamp(Mathf.RoundToInt(f * scale), -32767, 32767); }
-
-        // Reading never goes past the message: a short or damaged message (or one from a modified
-        // game in a lobby) throws here, and Handle drops just that message.
-        void Take(int n) { if (Pos < 0 || Pos + n > (Len >= 0 ? Len : Buf.Length)) throw new IndexOutOfRangeException("message too short"); }
-        public byte RU8() { Take(1); return Buf[Pos++]; }
-        public uint RU32() { Take(4); uint v; fixed (byte* p = &Buf[Pos]) v = *(uint*)p; Pos += 4; return v; }
-        public float RF32() { Take(4); float v; fixed (byte* p = &Buf[Pos]) v = *(float*)p; Pos += 4; return v; }
-        public double RF64() { Take(8); double v; fixed (byte* p = &Buf[Pos]) v = *(double*)p; Pos += 8; return v; }
-        public short RI16() { Take(2); short v; fixed (byte* p = &Buf[Pos]) v = *(short*)p; Pos += 2; return v; }
-        public string RStr()
-        {
-            int n = RI16();
-            if (n < 0 || n * 2 > Left) throw new IndexOutOfRangeException("bad string length");
-            var c = new char[n];
-            for (int i = 0; i < c.Length; i++) c[i] = (char)(ushort)RI16();
-            return new string(c);
-        }
-        public Vector3 RV3() { float x = RF32(), y = RF32(), z = RF32(); return new Vector3(x, y, z); }
-        public Quaternion RQ16()
-        {
-            float x = RI16() / 32767f, y = RI16() / 32767f, z = RI16() / 32767f, w = RI16() / 32767f;
-            float m = Mathf.Sqrt(x * x + y * y + z * z + w * w);
-            return m > 1e-6f ? new Quaternion(x / m, y / m, z / m, w / m) : Quaternion.identity;
-        }
-        public Vector3 RV16(float scale) { float x = RI16() / scale, y = RI16() / scale, z = RI16() / scale; return new Vector3(x, y, z); }
-        public int Left { get { return (Len >= 0 ? Len : Buf.Length) - Pos; } }
-    }
-
-    public sealed unsafe partial class SteamLink
+    public sealed partial class SteamLink
     {
         // k_nSteamNetworkingSend_UnreliableNoNagle / _ReliableNoNagle: input, snapshots and hit
         // events go out at once instead of waiting a few ms to be batched (reliable used Nagle up to 0.6). AutoRestartBrokenSession (32): after a failed
@@ -118,6 +60,7 @@ namespace HQOnline
         const int SendUnreliable = 1 | 32, SendReliable = 9 | 32;
 
         public const int MaxMembers = 8;   // host + opponent + up to 6 watchers
+        public const int MaxMessage = 64 * 1024;   // the largest message read (a round's setup is about 3 KB)
 
         public bool Ready;
         public string Status = "starting";
@@ -208,6 +151,55 @@ namespace HQOnline
             get { var sb = new System.Text.StringBuilder(); foreach (var w in watchers) { if (sb.Length > 0) sb.Append(", "); sb.Append(w.Name); if (w.Proto != Msg.Proto) sb.Append(w.Proto == 0 ? " (connecting)" : " (other version)"); } return sb.ToString(); }
         }
         Watcher FindWatcher(CSteamID id) { foreach (var w in watchers) if (w.Id == id) return w; return null; }
+
+        // ---------- removing a member (host) ----------
+        // Steam lobbies cannot throw anyone out, so the host tells the member's game to leave
+        // (Msg.Kick) and, for the rest of this lobby, ignores it: no session, no messages, no seat,
+        // and Kick again every few seconds while it is still in the Steam lobby (a modified game
+        // could stay; it then just sits there unheard).
+        readonly System.Collections.Generic.HashSet<ulong> banned = new System.Collections.Generic.HashSet<ulong>();
+        readonly System.Collections.Generic.List<CSteamID> closeLater = new System.Collections.Generic.List<CSteamID>();
+        float closeAt = -1f, nextKick;
+        public bool IsBanned(CSteamID id) { return banned.Contains(id.m_SteamID); }
+
+        public void Kick(CSteamID id)
+        {
+            if (Role != NetRole.Host || !Lobby.IsValid() || !id.IsValid() || id == self || IsBanned(id)) return;
+            banned.Add(id.m_SteamID);
+            string name = SteamFriends.GetFriendPersonaName(id);
+            SendKick(id);
+            Log("removed " + name + " " + id + " from the lobby");
+            if (id == Peer)
+            {
+                if (watchers.Count > 0) { PeerGone("was removed by the host"); }
+                else { Peer = CSteamID.Nil; PeerName = ""; PeerProto = 0; RttMs = -1f; LastHeard = -1f; SteamPing = -1; route = ""; UpdateStatus(); }
+            }
+            else { var w = FindWatcher(id); if (w != null) { watchers.Remove(w); UpdateStatus(); } }
+            // Close the session a moment later, so the Kick gets out first.
+            closeLater.Add(id); closeAt = Time.realtimeSinceStartup + 1f;
+            if (Plugin.Inst != null) Plugin.Inst.Say(name + " was removed from the lobby.", 4f);
+        }
+
+        void SendKick(CSteamID id) { tx.Reset(); tx.U8(Msg.Kick); SendTo(id, tx, 1, true); }
+
+        void KickPump()
+        {
+            float now = Time.realtimeSinceStartup;
+            if (closeAt >= 0f && now >= closeAt)
+            {
+                closeAt = -1f;
+                foreach (var id in closeLater) if (id != Peer && FindWatcher(id) == null) CloseSession(id);
+                closeLater.Clear();
+            }
+            if (banned.Count == 0 || Role != NetRole.Host || now < nextKick) return;
+            nextKick = now + 3f;
+            int n = SteamMatchmaking.GetNumLobbyMembers(Lobby);
+            for (int i = 0; i < n; i++)
+            {
+                var m = SteamMatchmaking.GetLobbyMemberByIndex(Lobby, i);
+                if (IsBanned(m)) { SendKick(m); closeLater.Add(m); closeAt = now + 1f; }
+            }
+        }
         int sendFailures;
         public string LastSendError = "";
 
@@ -399,7 +391,7 @@ namespace HQOnline
             sessions.Clear(); routes.Clear(); SetIce(IceOff);
             if (Lobby.IsValid()) { SteamMatchmaking.LeaveLobby(Lobby); Log("left lobby " + Lobby); }
             Lobby = CSteamID.Nil; Peer = CSteamID.Nil; PeerName = ""; PeerProto = 0; joinHost = CSteamID.Nil;
-            IsPublic = false; published.Clear();
+            IsPublic = false; published.Clear(); banned.Clear(); closeLater.Clear(); closeAt = -1f;
             Role = NetRole.None; RttMs = -1f; LastHeard = -1f; SteamPing = -1; route = "";
             if (Ready) Status = "ready";
         }
@@ -498,7 +490,7 @@ namespace HQOnline
             for (int i = 0; i < n; i++)
             {
                 var m = SteamMatchmaking.GetLobbyMemberByIndex(Lobby, i);
-                if (m != self && m.IsValid()) members.Add(m);
+                if (m != self && m.IsValid() && !IsBanned(m)) members.Add(m);
             }
             if (Role == NetRole.Host)
             {
@@ -590,6 +582,7 @@ namespace HQOnline
             // re-opened the session and pulled the player back in (0.6.1 test).
             bool friend = SteamFriends.HasFriend(who, EFriendFlags.k_EFriendFlagImmediate);
             bool listedHost = joining && joinHost.IsValid() && who == joinHost;
+            if (IsBanned(who)) { Log("session from " + who + " ignored (removed from the lobby)"); return; }
             if (who == Peer || IsLobbyMember(who) || listedHost || (friend && (joining || (Lobby.IsValid() && !Peer.IsValid()))))
             {
                 bool fresh = BeforeSession(who);
@@ -682,7 +675,10 @@ namespace HQOnline
             var id = Identity(to);
             EResult r;
             bool fresh = BeforeSession(to);   // direct routes only with friends (SteamLink.Direct.cs)
-            fixed (byte* p = w.Buf) r = SteamNetworkingMessages.SendMessageToUser(ref id, (IntPtr)p, (uint)w.Pos, reliable ? SendReliable : SendUnreliable, channel);
+            // Steam copies the bytes before it returns; the buffer is pinned only for the call.
+            var pin = System.Runtime.InteropServices.GCHandle.Alloc(w.Buf, System.Runtime.InteropServices.GCHandleType.Pinned);
+            try { r = SteamNetworkingMessages.SendMessageToUser(ref id, pin.AddrOfPinnedObject(), (uint)w.Pos, reliable ? SendReliable : SendUnreliable, channel); }
+            finally { pin.Free(); }
             if (fresh) SessionOpened(to);
             if (r == EResult.k_EResultOK) { sendFailures = 0; LastSendError = ""; return true; }
             LastSendError = r.ToString();
@@ -803,6 +799,7 @@ namespace HQOnline
                 try { PublishLobbyData(); RefreshNames(); if (Role == NetRole.Guest) Enforce("lobby data"); }
                 catch (Exception e) { Log("lobby data update failed: " + e.Message); }
             }
+            if (Lobby.IsValid()) KickPump();
             if (Peer.IsValid() && PeerProto == 0 && Time.realtimeSinceStartup >= nextHello) SendHello();
             foreach (var x in watchers) if (x.Proto == 0 && Time.realtimeSinceStartup >= x.NextHello) SendHelloTo(x);
             if (statsOk && Peer.IsValid() && Time.realtimeSinceStartup >= nextStats) PollStats();
@@ -878,10 +875,12 @@ namespace HQOnline
                 {
                     if (Role != NetRole.Host || (wf = FindWatcher(from)) == null) return;
                 }
-                // One reused buffer: handlers read the message at once (those that keep it copy it).
+                // Nothing the mod sends comes near MaxMessage; a bigger one is not read at all.
                 int size = m.m_cbSize;
-                if (rxBuf.Length < size) rxBuf = new byte[Math.Max(size, rxBuf.Length * 2)];
-                fixed (byte* d = rxBuf) Buffer.MemoryCopy((void*)m.m_pData, d, rxBuf.Length, size);
+                if (size > MaxMessage || m.m_pData == IntPtr.Zero) { Bad("too large (" + size + " bytes)"); return; }
+                // One reused buffer: handlers read the message at once (those that keep it copy it).
+                if (rxBuf.Length < size) rxBuf = new byte[Math.Max(size, Math.Min(rxBuf.Length * 2, MaxMessage))];
+                System.Runtime.InteropServices.Marshal.Copy(m.m_pData, rxBuf, 0, size);
                 var r = rx; r.Buf = rxBuf; r.Pos = 0; r.Len = size;
                 var type = r.RU8();
                 From = from;
@@ -911,14 +910,26 @@ namespace HQOnline
                     case Msg.Bye:
                         PeerGone("left");
                         break;
+                    case Msg.Kick:
+                        if (Role != NetRole.Guest) break;
+                        {
+                            string host = PeerName;
+                            Log("the host " + host + " removed this game from the lobby: leaving");
+                            Leave();
+                            Status = "removed from " + host + "'s lobby";
+                            if (Plugin.Inst != null) Plugin.Inst.Say("The host removed you from the lobby.", 6f);
+                        }
+                        break;
                     default:
                         if (OnMessage != null) OnMessage(type, r, ch);
                         break;
                 }
             }
-            catch (Exception e) { if (badMessages++ < 5 || badMessages % 100 == 0) Log("bad message dropped (" + badMessages + "): " + e.Message); }
+            catch (Exception e) { Bad(e is WireException ? e.Message : e.GetType().Name + ": " + e.Message); }
             finally { SteamNetworkingMessage_t.Release(ptr); }
         }
+
+        void Bad(string why) { if (badMessages++ < 5 || badMessages % 100 == 0) Log("bad message dropped (" + badMessages + "): " + why); }
 
         // Host: a member other than Peer. What drives the fight was already dropped above unless
         // the member has a seat (Lobby.cs).

@@ -89,15 +89,18 @@ namespace HQOnline
         }
 
         // Reads a sample written by Write. If feed is given, applies it: axes and held as they are,
-        // and a pulse wherever a counter moved since the previous Read.
-        public void Read(Wire r, InputFeed feed)
+        // and a pulse wherever a counter moved since the previous Read. Returns whether a button
+        // was newly pressed since the previous Read.
+        public bool Read(Wire r, InputFeed feed)
         {
+            bool pressed = false;
             for (int i = 0; i < N; i++)
             {
                 var a = Actions[i];
                 sbyte ax = (sbyte)r.RU8();
                 bool held = (r.RU8() & 1) != 0;
                 byte dn = r.RU8(), db = r.RU8(), ng = r.RU8();
+                if (have && (dn != Down[i] || db != Dbl[i] || ng != Neg[i])) pressed = true;
                 if (feed != null)
                 {
                     feed.SetAxis(a, ax / 127f);
@@ -112,6 +115,7 @@ namespace HQOnline
                 Axis[i] = ax; Held[i] = held; Down[i] = dn; Dbl[i] = db; Neg[i] = ng;
             }
             have = true;
+            return pressed;
         }
 
         public void CopyTo(InputSample o)
@@ -324,6 +328,9 @@ namespace HQOnline
             public bool HaveFirst, Stale;
             public uint Seq;
             public float LastAt = -1f;
+            public float PressAt = -1f;   // last new button press (AFK skip, Rotation.SkipAfk)
+            public int Presses;           // new presses so far (who presses first, Select.cs)
+            public float SeatAt = -1f;    // when this seat last changed hands (a new player is not AFK yet)
             public void Clear() { HaveFirst = false; Stale = false; LastAt = -1f; Feed.Clear(); Latest.Forget(); }
         }
         static readonly Recv[] recv = { new Recv(), new Recv() };
@@ -331,6 +338,8 @@ namespace HQOnline
         public static InputSample Latest { get { return recv[1].Latest; } }  // forwarded to the mirror
         public static InputFeed SeatFeed(int seat) { return recv[seat].Feed; }
         public static InputSample SeatLatest(int seat) { return recv[seat].Latest; }
+        public static float LastPressAt(int seat) { var x = recv[seat]; return Math.Max(x.PressAt, x.SeatAt); }
+        public static int Presses(int seat) { return recv[seat].Presses; }
         public static float LastInputAt { get { return Math.Max(recv[0].LastAt, recv[1].LastAt); } }
         static bool hostActive;
 
@@ -342,7 +351,7 @@ namespace HQOnline
         public static void SeatChanged(int seat)
         {
             if (seat < 0 || seat > 1) return;
-            recv[seat].Clear(); recv[seat].Who = Steamworks.CSteamID.Nil;
+            recv[seat].Clear(); recv[seat].Who = Steamworks.CSteamID.Nil; recv[seat].SeatAt = Now;
         }
 
         static void HostUpdate()
@@ -374,7 +383,7 @@ namespace HQOnline
             if (x.HaveFirst) { int d = (int)(s - x.Seq); if (d <= 0 && d > -1000) return; }
             int n = r.RU8();
             if (n != InputSample.N || r.Left < InputSample.Bytes) return;
-            x.Latest.Read(r, x.Feed);
+            if (x.Latest.Read(r, x.Feed)) { x.PressAt = Now; x.Presses++; }
             if (!x.HaveFirst) Boot.Log("[net] first input from " + Rotation.Name(net, net.From) + " (P" + (seat + 1) + ")");
             else { float gap = Now - x.LastAt; if (gap > 0.25f) { Gaps++; if (gap > LongestGap) LongestGap = gap; } }
             x.HaveFirst = true; x.Stale = false; x.Seq = s; x.LastAt = Now; recvCount++;

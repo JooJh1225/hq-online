@@ -5,3 +5,5 @@ out/
 loader/winhttp.dll
 private/
 .claude/
+tests/fuzz/bin/
+tests/fuzz/obj/

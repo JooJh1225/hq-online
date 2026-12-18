@@ -49,32 +49,14 @@ namespace HQOnline
         const float RelScale = 8000f;   // muscle offsets from the hips: 1/8 mm steps, up to 4 m
         const float StatsEvery = 5f;
 
-        // kind:name, kind s=string i=int b=bool f=float
-        static readonly string[] SetupGlobals = {
-            "s:FighterLeftResource", "s:FighterRightResource", "s:FighterLeftCustomString", "s:FighterRightCustomString",
-            "b:FighterLeftIsCustom", "b:FighterRightIsCustom", "b:FighterLeftIsAI", "b:FighteRightIsAI", "s:AIType",
-            "s:NewLevelName", "s:LevelName", "i:SelectedLevel", "i:Rounds", "i:SwapSidesMode", "f:DistanceFighters",
-            "i:BladeRigidbodyMode", "i:SimulationUpdateMode", "i:SimAttackDelayLevel", "b:EasyModeAttacks", "b:EasyModeDistance",
-            "b:isArcade", "b:isArcadeMode", "b:isTrainingAI", "b:isBuildingMode",
-            "i:RoundsLeftPlayer", "i:RoundsRightPlayer", "i:LeftBattlesWon", "i:RightBattlesWon" };
-        // Rules and tuning that change what a hit does. The guest's own values are put back when
-        // the match ends.
-        static readonly string[] RuleGlobals = {
-            "f:GlobalDamageMulitplier", "f:GlobalEnemyDamageMult", "f:RagdollStrength", "b:isBladeWeakMechanic", "b:isDynamicMuscles",
-            "b:isROWRules", "b:isScoredDoubleKills", "b:isNoGrab", "b:isNoMutilation", "b:WoodenSwords", "b:WoodenSwordsPlastic",
-            "b:WoodenSwordsSteel", "b:WoodenLarp", "b:NoSlomo", "b:OriginalFeeling", "f:AttackCancelCooldown", "b:isNoActiveCancel",
-            "b:isOnActiveCancelRuleEnabled", "b:AlwaysHasBlockedDelay", "f:GlobalHasBlockedDelay", "f:GlobalImpactDelay", "f:SimAttackDelay",
-            "b:InfiniteStamina", "b:isInfiniteDuels", "b:Endless", "f:ZeroMusclesTime", "b:isDoubleCheckBlades", "f:MaxVelocity",
-            "b:isFeetStabilization", "i:RoundsWooden", "i:ScoreWooden", "i:RightScoreWooden", "i:LeftScore", "i:RightScore",
-            "f:AttackHomingMultiplier", "f:WalkingHomingMultiplier", "f:SlomoCombatLimit", "f:SlomoCombatTime", "b:isSlomoCombat" };
-        static readonly string[] RoundGlobals = { "i:RoundsLeftPlayer", "i:RoundsRightPlayer", "i:LeftBattlesWon", "i:RightBattlesWon" };
+        // The globals each message carries: the lists are also what a member accepts (Rules).
+        static readonly string[] SetupGlobals = Rules.SetupGlobals, RuleGlobals = Rules.RuleGlobals, RoundGlobals = Rules.RoundGlobals;
         // Counters only the host may change during a fight. The guest's own FSMs added to them too
         // (camera FSM "Leftwon"/"RightWon" IntAdd after a replayed death), on top of the host's
         // values: its count ran ahead, "AnyoneWon?" fired every round and the guest got the
         // Rematch screen each round, battles won stuck (12-06 test). Now those adds are taken out
         // on the guest and the host sends the counters whenever one changes (Msg.Score).
-        static readonly string[] ScoreGlobals = { "i:RoundsLeftPlayer", "i:RoundsRightPlayer", "i:LeftBattlesWon", "i:RightBattlesWon",
-            "i:LeftScore", "i:RightScore", "i:ScoreWooden", "i:RightScoreWooden" };
+        static readonly string[] ScoreGlobals = Rules.ScoreGlobals;
         static readonly HashSet<string> ScoreNames = new HashSet<string> { "RoundsLeftPlayer", "RoundsRightPlayer", "LeftBattlesWon", "RightBattlesWon",
             "LeftScore", "RightScore", "ScoreWooden", "RightScoreWooden" };
         static readonly int[] sentScore = new int[8];
@@ -111,14 +93,10 @@ namespace HQOnline
             "Dydynski", "Dynis", "Goral", "Hajduk", "Jakub", "Janusz", "Krzywonos", "Marfa", "Marie", "Maryna",
             "Prusak", "Sava", "Stary", "Szkot", "Tarnawski", "Turek", "Wloszka", "Zboro", "Zera" };
         public static string FriendPick = "";   // host: what the guest asked for
+        static float fullAllowedAt;
 
         // A character name as in the resource "Characters\Character<name>": letters and digits only.
-        public static bool ValidPick(string p)
-        {
-            if (string.IsNullOrEmpty(p) || p.Length > 40) return false;
-            foreach (char c in p) if (!char.IsLetterOrDigit(c) && c != '_') return false;
-            return true;
-        }
+        public static bool ValidPick(string p) { return Rules.CharacterName(p); }
 
         public static void SendPick(SteamLink net)
         {
@@ -201,6 +179,7 @@ namespace HQOnline
             guestLinked = false; gf[0] = gf[1] = null; lastSnapAt = -1f; gCam = null; endSince = -1f;
             FsmRemote.Reset();
             if (name == LoadingScene) { loadingSince = Now; fallbackDone = false; }
+            if (name == "LevelSelect") { try { LearnStages(); } catch (Exception e) { Log("stage list not read: " + e.Message); } }
             BarrierScene();
             // The guest's own pause menu took it back to the main menu: end the match for both.
             if (IsGuest(net) && guestInMatch && name == MenuScene) { PauseSync.GuestQuit(net); StopAll(); net.EndSession("left the match"); return; }
@@ -325,21 +304,57 @@ namespace HQOnline
             Log("own rule settings restored");
         }
 
+        // Only globals on the allow-list, with values that pass its checks (Rules); the rest is
+        // skipped and counted.
+        static readonly List<GlobalValue> globalsIn = new List<GlobalValue>();
+        public static int Refused;
         static void ReadGlobals(Wire r)
         {
+            Rules.ReadGlobals(r, globalsIn);
             var g = FsmVariables.GlobalVariables;
-            int n = r.RU8();
-            for (int i = 0; i < n; i++)
+            foreach (var e in globalsIn)
             {
-                char k = (char)r.RU8(); string name = r.RStr();
-                switch (k)
+                if (!Rules.ValueOk(e))
                 {
-                    case 's': { var s = r.RStr(); var v = g.FindFsmString(name); if (v != null) v.Value = s; break; }
-                    case 'i': { var x = (int)r.RU32(); var v = g.FindFsmInt(name); if (v != null) v.Value = x; break; }
-                    case 'b': { var x = r.RU8() != 0; var v = g.FindFsmBool(name); if (v != null) v.Value = x; break; }
-                    default: { var x = r.RF32(); var v = g.FindFsmFloat(name); if (v != null) v.Value = x; break; }
+                    if (Refused++ < 20) Log("refused global from the host: " + e.Kind + ":" + Clip(e.Name) + (e.Kind == 's' ? " = '" + Clip(e.S) + "'" : ""));
+                    continue;
+                }
+                switch (e.Kind)
+                {
+                    case 's': { var v = g.FindFsmString(e.Name); if (v != null) v.Value = e.S ?? ""; break; }
+                    case 'i': { var v = g.FindFsmInt(e.Name); if (v != null) v.Value = e.I; break; }
+                    case 'b': { var v = g.FindFsmBool(e.Name); if (v != null) v.Value = e.B; break; }
+                    default: { var v = g.FindFsmFloat(e.Name); if (v != null) v.Value = e.F; break; }
                 }
             }
+        }
+
+        static string Clip(string s) { s = s ?? ""; return s.Length > 40 ? s.Substring(0, 40) + "..." : s; }
+
+        // This game's own stage select (LevelSelect) lists the stages it has: add any the built-in
+        // list lacks (a game update), so they are allowed from a host as well.
+        public static void LearnStages()
+        {
+            int added = 0;
+            foreach (var pf in PlayMakerFSM.FsmList)
+            {
+                if (!pf || pf.FsmStates == null) continue;
+                foreach (var st in pf.FsmStates)
+                {
+                    if (st.Actions == null) continue;
+                    foreach (var a in st.Actions)
+                    {
+                        var set = a as HutongGames.PlayMaker.Actions.SetStringValue;
+                        if (set == null || set.stringVariable == null || set.stringValue == null) continue;
+                        string var = set.stringVariable.Name ?? "";
+                        if (var != "LevelNameLocal" && var != "LevelName" && var != "NewLevelName") continue;
+                        string v = set.stringValue.Value;
+                        if (string.IsNullOrEmpty(v) || v == "CharacterSelect2" || v.StartsWith("Arcade") || v.StartsWith("Loading")) continue;
+                        if (UnityEngine.Application.CanStreamedLevelBeLoaded(v) && Rules.AddStage(v)) { added++; Log("stage select offers '" + v + "': added to the allowed stages"); }
+                    }
+                }
+            }
+            if (added > 0) Log(Rules.StageCount + " stages allowed");
         }
 
         // Skin objects can't travel; the guest shows default skins.
@@ -443,7 +458,8 @@ namespace HQOnline
 
         // The host's own controller, for the seat it has (Rotation). As P2 it faces left: mirrored
         // like a guest's. Seated nowhere: read anyway (nothing reads the feed then).
-        public static void SampleHostLocal(SteamLink net) { hostSample.Sample(HostLocal, Rotation.HostSeat(net) == 1); }
+        public static int HostPresses;   // new presses of the host's own controller (Select.cs: who presses first)
+        public static void SampleHostLocal(SteamLink net) { if (hostSample.Sample(HostLocal, Rotation.HostSeat(net) == 1)) HostPresses++; }
 
         // What drives each seat on the host: the host's own controller or that seat's member.
         static InputFeed SeatFeed(SteamLink net, int seat) { return Rotation.HostSeat(net) == seat ? HostLocal : NetInput.SeatFeed(seat); }
@@ -595,7 +611,16 @@ namespace HQOnline
                 Log("friend's character pick: " + (FriendPick.Length > 0 ? FriendPick : "(host chooses)"));
                 return;
             }
-            if (net.Role == NetRole.Host && type == Msg.FsmFull) { FsmRemote.HostResendFull(); Log("friend asked for complete hit detector state"); return; }
+            if (net.Role == NetRole.Host && type == Msg.FsmFull)
+            {
+                // On the character select: where both cursors are now, to that member only.
+                if (FsmRemote.SelectHosting) { FsmRemote.HostSelectSnapshot(net, net.From); return; }
+                if (Active == Select.Scene || !hostLinked) return;   // cursors not up yet: the first entries will be complete anyway
+                if (Now < fullAllowedAt) return;   // at most twice a second, whoever asks
+                fullAllowedAt = Now + 0.5f;
+                FsmRemote.HostResendFull(); Log(Rotation.Name(net, net.From) + " asked for complete hit detector state");
+                return;
+            }
             if (type == Msg.Ready || type == Msg.Go) { BarrierMessage(net, type, r); return; }
             if (net.Role != NetRole.Guest) return;
             switch (type)
@@ -610,6 +635,14 @@ namespace HQOnline
                         ReadGlobals(r);
                         SaveRules();
                         if (r.Left > 0) ReadGlobals(r);
+                        string stage = GS("NewLevelName");
+                        if (!Rules.IsStage(stage))
+                        {
+                            Log("refused setup " + seq + ": stage '" + Clip(stage) + "' is not one of the game's stages");
+                            RestoreRules();
+                            if (Plugin.Inst != null) Plugin.Inst.Say("The host picked a stage this game does not know (" + Clip(stage) + "). Update HQ Online or the game.", 8f);
+                            break;
+                        }
                         ClearSkins();
                         guestSeq = seq; guestInMatch = true; ResetMirror();
                         guestFightScene = null;
@@ -623,6 +656,7 @@ namespace HQOnline
                         string scene = r.RStr();
                         ReadGlobals(r);
                         if (!guestInMatch) break;
+                        if (!Rules.IsStage(scene)) { if (Refused++ < 20) Log("refused fight load " + seq + ": '" + Clip(scene) + "' is not a stage of the game"); break; }
                         if (seq == guestSeq) { guestFightScene = scene; break; }
                         if (seq < guestSeq) break;
                         guestFightScene = scene;
@@ -759,7 +793,7 @@ namespace HQOnline
             var s = buf[t & 63];
             if (s == null) buf[t & 63] = s = new SnapData();
             s.valid = false; s.tick = t;
-            s.timeScale = r.RF32(); s.fixedDt = r.RF32();
+            s.timeScale = Mathf.Clamp(r.RFinite(), 0f, 4f); s.fixedDt = Mathf.Clamp(r.RFinite(), 0.001f, 0.1f);
             s.ending = r.RU8() != 0;
             uint ack0 = r.RU32(), ack1 = r.RU32();
             s.ack = Rotation.MySeat == 0 ? ack0 : ack1;

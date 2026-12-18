@@ -1,0 +1,72 @@
+# Checks on every push and pull request, and public hashes for every release.
+#
+# The mod itself is built against the game's own assemblies (build.sh), which cannot be put on
+# GitHub, so CI does not build HQOnline.dll. What it does:
+#   - tests: the code that reads network messages (Wire.cs, Rules.cs) is compiled on its own and
+#     fuzzed (tests/fuzz); the source must have no `unsafe` code.
+#   - hashes: when a release is published, GitHub's runner downloads the release files and adds
+#     their SHA-256 to the release notes, so players can check that what they downloaded is what
+#     was published. build.sh compiles deterministically, so anyone who owns the game can build
+#     the same source and compare HQOnline.dll's hash too.
+name: ci
+
+on:
+  push:
+  pull_request:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.event_name != 'release'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: No unsafe code in the mod
+        run: |
+          if grep -rnE '\bunsafe\b|\bfixed *\(|stackalloc' src/HQOnline --include=*.cs | grep -vE '^[^:]+:[0-9]+: *//'; then
+            echo "unsafe code found"; exit 1
+          fi
+      - name: Fuzz the message readers
+        run: dotnet run -c Release --project tests/fuzz -- 1000000 ${{ github.run_number }}
+
+  hashes:
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - name: SHA-256 of the release files
+        run: |
+          mkdir files && cd files
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
+          {
+            echo
+            echo "### SHA-256 (computed by GitHub Actions from the files above)"
+            echo '```'
+            for f in *; do
+              sha256sum "$f"
+              case "$f" in
+                *.zip)
+                  mkdir -p "../x/$f" && unzip -q -o "$f" -d "../x/$f"
+                  (cd "../x/$f" && find . -type f \( -name '*.dll' -o -name '*.pdb' \) -print0 | sort -z | xargs -0 sha256sum | sed "s|  \./|  $f: |")
+                  ;;
+              esac
+            done
+            echo '```'
+          } > ../hashes.md
+          cat ../hashes.md
+      - name: Add them to the release notes
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          cat hashes.md >> notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md

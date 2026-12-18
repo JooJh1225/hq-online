@@ -173,6 +173,7 @@ namespace HQOnline
 
         public static void OnSelectMessage(Wire r)
         {
+            if (r.Left < 4) throw new WireException("select entry too short");   // id, state, full flag
             var data = new byte[r.Left];
             Array.Copy(r.Buf, r.Pos, data, 0, data.Length);
             queue.Add(new Pending { tick = 0, at = Now, data = data });
@@ -228,6 +229,34 @@ namespace HQOnline
         // The friend joined in the middle of a round: start again from a complete set of variables.
         public static void HostResendFull() { foreach (var r in remotes) r.full = false; }
 
+        // ---------- character select: where the cursors are now ----------
+        public static bool SelectHosting { get { return hosting && selectMode && hostNet != null; } }
+        // Guest: a complete entry (the host's first, or its snapshot) has arrived for both cursors.
+        public static bool SelectFull { get { if (!selectMode || remotes.Count == 0) return true; foreach (var r in remotes) if (!r.full) return false; return true; } }
+        static readonly Dictionary<ulong, float> snapAt = new Dictionary<ulong, float>();
+
+        // Host: each cursor's current state with all its variables, to one member only. The values
+        // remembered for the deltas everyone else gets are not touched.
+        public static void HostSelectSnapshot(SteamLink net, Steamworks.CSteamID to)
+        {
+            float last;
+            if (snapAt.TryGetValue(to.m_SteamID, out last) && Now - last < 1f) return;   // at most once a second each
+            snapAt[to.m_SteamID] = Now;
+            int sent = 0;
+            foreach (var r in remotes)
+            {
+                if (!r.pf || r.errors >= 5) continue;
+                int idx = StateIndex(r, r.fsm.ActiveState);
+                if (idx < 0) continue;
+                tx.Reset();
+                tx.U8(Msg.SelEnter); tx.U8((byte)r.id); tx.I16((short)idx); tx.U8(1);
+                WriteVars(r, true, false);
+                net.SendOnly(to, () => net.Send(tx, 1, true));
+                sent++;
+            }
+            Log("sent where the " + sent + " select cursors are now to " + Rotation.Name(net, to));
+        }
+
         public static void HostEntered(RemoteFsm r, int idx)
         {
             if (!hosting || hostNet == null || (!selectMode && !Match.HostLinked) || r.errors >= 5) return;
@@ -241,7 +270,7 @@ namespace HQOnline
                 if (selectMode) tx.U8(Msg.SelEnter);
                 else { tx.U8(Msg.FsmEnter); tx.U32(Match.HostSeq); tx.U32(Match.HostTick); }
                 tx.U8((byte)r.id); tx.I16((short)idx); tx.U8((byte)(r.full ? 0 : 1));
-                WriteVars(r);
+                WriteVars(r, !r.full, true);
                 r.full = true;
                 if (hostNet.Send(tx, 1, true)) { Sent++; r.entries++; }
             }
@@ -252,10 +281,11 @@ namespace HQOnline
             }
         }
 
-        static void WriteVars(RemoteFsm r)
+        // all: every variable, not just those changed since the last send. remember: these are
+        // now the values everyone has (false for a snapshot to one member).
+        static void WriteVars(RemoteFsm r, bool all, bool remember)
         {
             var vs = r.fsm.Variables;
-            bool all = !r.full;
             int at, cnt;
 
             var fv = vs.FloatVariables; at = tx.Pos; tx.U8(0); cnt = 0;
@@ -263,7 +293,7 @@ namespace HQOnline
             {
                 float x = fv[i].Value;
                 if (!all && (x == r.f[i] || (float.IsNaN(x) && float.IsNaN(r.f[i])))) continue;
-                r.f[i] = x; tx.U8((byte)i); tx.F32(x); cnt++;
+                if (remember) r.f[i] = x; tx.U8((byte)i); tx.F32(x); cnt++;
             }
             tx.Buf[at] = (byte)cnt;
 
@@ -272,7 +302,7 @@ namespace HQOnline
             {
                 int x = iv[i].Value;
                 if (!all && x == r.n[i]) continue;
-                r.n[i] = x; tx.U8((byte)i); tx.U32((uint)x); cnt++;
+                if (remember) r.n[i] = x; tx.U8((byte)i); tx.U32((uint)x); cnt++;
             }
             tx.Buf[at] = (byte)cnt;
 
@@ -281,7 +311,7 @@ namespace HQOnline
             {
                 bool x = bv[i].Value;
                 if (!all && x == r.b[i]) continue;
-                r.b[i] = x; tx.U8((byte)i); tx.U8((byte)(x ? 1 : 0)); cnt++;
+                if (remember) r.b[i] = x; tx.U8((byte)i); tx.U8((byte)(x ? 1 : 0)); cnt++;
             }
             tx.Buf[at] = (byte)cnt;
 
@@ -290,7 +320,7 @@ namespace HQOnline
             {
                 string x = sv[i].Value ?? "";
                 if (!all && x == r.s[i]) continue;
-                r.s[i] = x; tx.U8((byte)i); tx.Str(x); cnt++;
+                if (remember) r.s[i] = x; tx.U8((byte)i); tx.Str(x); cnt++;
             }
             tx.Buf[at] = (byte)cnt;
 
@@ -299,7 +329,7 @@ namespace HQOnline
             {
                 Vector3 x = vv[i].Value;
                 if (!all && x.x == r.v[i].x && x.y == r.v[i].y && x.z == r.v[i].z) continue;
-                r.v[i] = x; tx.U8((byte)i); tx.V3(x); cnt++;
+                if (remember) r.v[i] = x; tx.U8((byte)i); tx.V3(x); cnt++;
             }
             tx.Buf[at] = (byte)cnt;
 
@@ -308,7 +338,7 @@ namespace HQOnline
             {
                 Quaternion x = qv[i].Value;
                 if (!all && x.x == r.q[i].x && x.y == r.q[i].y && x.z == r.q[i].z && x.w == r.q[i].w) continue;
-                r.q[i] = x; tx.U8((byte)i); tx.F32(x.x); tx.F32(x.y); tx.F32(x.z); tx.F32(x.w); cnt++;
+                if (remember) r.q[i] = x; tx.U8((byte)i); tx.F32(x.x); tx.F32(x.y); tx.F32(x.z); tx.F32(x.w); cnt++;
             }
             tx.Buf[at] = (byte)cnt;
 
@@ -318,7 +348,7 @@ namespace HQOnline
                 GameObject x = gv[i].Value;
                 if (!x) x = null;
                 if (!all && ReferenceEquals(x, r.g[i])) continue;
-                r.g[i] = x; tx.U8((byte)i); WriteRef(x); cnt++;
+                if (remember) r.g[i] = x; tx.U8((byte)i); WriteRef(x); cnt++;
             }
             tx.Buf[at] = (byte)cnt;
         }
@@ -351,6 +381,7 @@ namespace HQOnline
             uint seq = r.RU32();
             if (!inMatch || seq != guestSeq) return;
             uint tick = r.RU32();
+            if (r.Left < 4) throw new WireException("hit entry too short");
             var data = new byte[r.Left];
             Array.Copy(r.Buf, r.Pos, data, 0, data.Length);
             queue.Add(new Pending { tick = tick, at = Now, data = data });
@@ -400,36 +431,62 @@ namespace HQOnline
             Log("guest " + r.label + " now follows the host (was in " + r.fsm.ActiveStateName + ")");
         }
 
+        // Values of one entry, read completely before anything is changed: a damaged entry
+        // (WireException) leaves the FSM as it was.
+        sealed class Entry
+        {
+            public readonly List<KeyValuePair<int, float>> f = new List<KeyValuePair<int, float>>();
+            public readonly List<KeyValuePair<int, int>> n = new List<KeyValuePair<int, int>>();
+            public readonly List<KeyValuePair<int, bool>> b = new List<KeyValuePair<int, bool>>();
+            public readonly List<KeyValuePair<int, string>> s = new List<KeyValuePair<int, string>>();
+            public readonly List<KeyValuePair<int, Vector3>> v = new List<KeyValuePair<int, Vector3>>();
+            public readonly List<KeyValuePair<int, Quaternion>> q = new List<KeyValuePair<int, Quaternion>>();
+            public readonly List<KeyValuePair<int, GameObject>> g = new List<KeyValuePair<int, GameObject>>();
+            public readonly List<int> gKeep = new List<int>();
+            public void Clear() { f.Clear(); n.Clear(); b.Clear(); s.Clear(); v.Clear(); q.Clear(); g.Clear(); gKeep.Clear(); }
+        }
+        static readonly Entry entry = new Entry();
+
         static void Apply(RemoteFsm r, byte[] data)
         {
             var w = new Wire(data);
             w.RU8();
             int idx = w.RI16();
             bool full = w.RU8() != 0;
-            if (full) r.full = true;
-            if (!r.full) { Dropped++; return; }   // joined mid-round: wait for a complete set
-            var vs = r.fsm.Variables;
+            if (!full && !r.full) { Dropped++; return; }   // joined mid-round: wait for a complete set
+            var e = entry; e.Clear();
             int cnt;
-
-            cnt = w.RU8(); for (int k = 0; k < cnt; k++) { int i = w.RU8(); float x = w.RF32(); if (i < r.f.Length) r.f[i] = x; }
-            cnt = w.RU8(); for (int k = 0; k < cnt; k++) { int i = w.RU8(); int x = (int)w.RU32(); if (i < r.n.Length) r.n[i] = x; }
-            cnt = w.RU8(); for (int k = 0; k < cnt; k++) { int i = w.RU8(); bool x = w.RU8() != 0; if (i < r.b.Length) r.b[i] = x; }
-            cnt = w.RU8(); for (int k = 0; k < cnt; k++) { int i = w.RU8(); string x = w.RStr(); if (i < r.s.Length) r.s[i] = x; }
-            cnt = w.RU8(); for (int k = 0; k < cnt; k++) { int i = w.RU8(); Vector3 x = w.RV3(); if (i < r.v.Length) r.v[i] = x; }
-            cnt = w.RU8();
+            cnt = w.RCount(5, 255); for (int k = 0; k < cnt; k++) { int i = w.RU8(); e.f.Add(new KeyValuePair<int, float>(i, w.RF32())); }
+            cnt = w.RCount(5, 255); for (int k = 0; k < cnt; k++) { int i = w.RU8(); e.n.Add(new KeyValuePair<int, int>(i, (int)w.RU32())); }
+            cnt = w.RCount(2, 255); for (int k = 0; k < cnt; k++) { int i = w.RU8(); e.b.Add(new KeyValuePair<int, bool>(i, w.RU8() != 0)); }
+            cnt = w.RCount(3, 255); for (int k = 0; k < cnt; k++) { int i = w.RU8(); e.s.Add(new KeyValuePair<int, string>(i, w.RStr())); }
+            cnt = w.RCount(13, 255); for (int k = 0; k < cnt; k++) { int i = w.RU8(); float vx = w.RF32(), vy = w.RF32(), vz = w.RF32(); e.v.Add(new KeyValuePair<int, Vector3>(i, new Vector3(vx, vy, vz))); }
+            cnt = w.RCount(17, 255);
             for (int k = 0; k < cnt; k++)
             {
                 int i = w.RU8(); float x = w.RF32(), y = w.RF32(), z = w.RF32(), ww = w.RF32();
-                if (i < r.q.Length) r.q[i] = new Quaternion(x, y, z, ww);
+                e.q.Add(new KeyValuePair<int, Quaternion>(i, new Quaternion(x, y, z, ww)));
             }
-            cnt = w.RU8();
+            cnt = w.RCount(2, 255);
             for (int k = 0; k < cnt; k++)
             {
                 int i = w.RU8();
                 bool keep; var go = ReadRef(w, out keep);
-                if (i < r.g.Length) { r.g[i] = go; r.gKeep[i] = keep; }
+                if (keep) e.gKeep.Add(i); else e.g.Add(new KeyValuePair<int, GameObject>(i, go));
             }
 
+            // Read completely: now change the FSM.
+            if (full) r.full = true;
+            foreach (var x in e.f) if (x.Key < r.f.Length) r.f[x.Key] = x.Value;
+            foreach (var x in e.n) if (x.Key < r.n.Length) r.n[x.Key] = x.Value;
+            foreach (var x in e.b) if (x.Key < r.b.Length) r.b[x.Key] = x.Value;
+            foreach (var x in e.s) if (x.Key < r.s.Length) r.s[x.Key] = x.Value;
+            foreach (var x in e.v) if (x.Key < r.v.Length) r.v[x.Key] = x.Value;
+            foreach (var x in e.q) if (x.Key < r.q.Length) r.q[x.Key] = x.Value;
+            foreach (var x in e.g) if (x.Key < r.g.Length) { r.g[x.Key] = x.Value; r.gKeep[x.Key] = false; }
+            foreach (var i in e.gKeep) if (i < r.g.Length) { r.g[i] = null; r.gKeep[i] = true; }
+
+            var vs = r.fsm.Variables;
             var fv = vs.FloatVariables; for (int i = 0; i < fv.Length && i < r.f.Length; i++) fv[i].Value = r.f[i];
             var iv = vs.IntVariables; for (int i = 0; i < iv.Length && i < r.n.Length; i++) iv[i].Value = r.n[i];
             var bv = vs.BoolVariables; for (int i = 0; i < bv.Length && i < r.b.Length; i++) bv[i].Value = r.b[i];

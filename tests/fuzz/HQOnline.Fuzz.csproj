@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Fuzz and unit tests for the parts of HQ Online that read network messages (Wire, Rules).
+       They are compiled here with small stand-ins for the Unity types they use (Stubs.cs), so this
+       runs anywhere .NET runs, without the game: dotnet run -c Release, then the iterations and seed after a double dash (see Program.cs) -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <LangVersion>9</LangVersion>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../../src/HQOnline/Wire.cs" Link="src/Wire.cs" />
+    <Compile Include="../../src/HQOnline/Rules.cs" Link="src/Rules.cs" />
+  </ItemGroup>
+</Project>

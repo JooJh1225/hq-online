@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.13.0
+
+Lobby and host controls:
+- Host controls on the lobby screen. **Turns:** Winner Stays or Host Picks (after each battle
+  everyone goes back to the lobby screen and the host picks the next pair). **On select:** what
+  selecting a name does: Move (Players/Spectators), Make P1, Make P2, Skip Turn, or Remove (out of
+  the lobby, select twice to confirm; the player cannot come back into that lobby).
+- Skip an AFK player without restarting the lobby: Skip Turn on the lobby screen, or the host's
+  **F5** in a fight or on the character select (skips the seated player who has pressed nothing
+  for the longest time; `SkipTurn=` in keys.txt changes the key).
+- Sides as in the game's own versus mode: on the character select the first of the two players
+  to press any button plays on the left (P1). The host no longer has to press a button there
+  when someone else presses first or the host is not playing.
+- "Next fight" and the other turn messages (who won, who was skipped) are a big line at the top
+  centre of every screen in the lobby.
+- Find Lobby also lists your Steam friends' lobbies (marked "friend"), friends-only ones too, and
+  shows lobbies in a match as "in match (join to watch)": joining one watches and queues up.
+
+Fixes:
+- Character select for the friend: it no longer waits for the friend to press a button before
+  following the host, and that press can no longer pick a character on the friend's own screen
+  (the "doubled selection"). A game that opens the select late gets where both cursors are now.
+
+Security:
+- No unsafe code: the message reader (`Wire.cs`) uses no pointers; build.sh no longer passes
+  `-unsafe`. Messages over 64 KB are not read; a damaged message is dropped whole before it
+  changes anything (seats, select cursors, hit detectors).
+- Allow-list for what a host can change on other games (`Rules.cs`): only the listed match
+  settings, characters as `Characters\Character<name>`, stages from the game's stage list (plus any
+  this game's own stage select offers); numbers must be real numbers in range. Everything else is
+  refused and logged.
+- Removing a player (Kick) and the host's banner are new messages; members cannot send them.
+- tests/fuzz: tests and fuzzing for the message reader and the allow-list; GitHub Actions runs it
+  on every push and adds the SHA-256 of release files to each release. build.sh is deterministic
+  and prints the DLL's hash; pack-release.py writes SHA256SUMS.
+
+Network version: 13. Everyone in a lobby needs 0.13.0; 0.12.x shows as "other version".
+
 ## 0.12.5
 
 - The debug overlay (connection, lobby, recent log) moved from F7 to F11. F7 is also the game's

@@ -63,7 +63,7 @@ namespace HQOnline
             };
             Net.OnWatcherReady = who => { SafeRun(() => Select.WatcherJoined(Net, who), "watcher select"); SafeRun(() => Match.WatcherJoined(Net, who), "watcher match"); };
             Net.Seated = Rotation.IsSeated;
-            Net.OnMessage = (type, r, ch) => { NetInput.OnMessage(Net, type, r); if (type == Msg.Seats || type == Msg.Want) Rotation.OnMessage(Net, type, r); else if (type >= Msg.SelOpen && type <= Msg.SelClose) Select.OnMessage(Net, type, r); else if (type >= Msg.Pause && type <= Msg.Note) PauseSync.OnMessage(Net, type, r); else Match.OnMessage(Net, type, r); };
+            Net.OnMessage = (type, r, ch) => { NetInput.OnMessage(Net, type, r); if (type == Msg.Seats || type == Msg.Want) Rotation.OnMessage(Net, type, r); else if (type == Msg.Banner) Hud.OnMessage(Net, r); else if (type >= Msg.SelOpen && type <= Msg.SelClose) Select.OnMessage(Net, type, r); else if (type >= Msg.Pause && type <= Msg.Note) PauseSync.OnMessage(Net, type, r); else Match.OnMessage(Net, type, r); };
             SafeRun(Net.Init, "steam init");
             Keys.Load();
             // Developer keys (F8 dump, F9 recording, F10 P2 test drive) are off in releases: F10
@@ -107,6 +107,8 @@ namespace HQOnline
             SafeRun(() => PauseSync.Update(Net), "pause");
             AutoCapUpdate();
             if (Keys.OverlayKey != KeyCode.None && Keys.Capture < 0 && Input.GetKeyDown(Keys.OverlayKey)) TogglePanel();
+            if (Keys.SkipKey != KeyCode.None && Keys.Capture < 0 && Net.Role == NetRole.Host && Input.GetKeyDown(Keys.SkipKey)
+                && (Match.HostInMatch || SceneManager.GetActiveScene().name == Select.Scene)) SafeRun(() => Rotation.SkipAfk(Net), "skip turn");
             if (Input.GetKeyDown(KeyCode.F6) && Net.Role == NetRole.Guest) NetInput.ToggleSideways();
             if (Input.GetKeyDown(KeyCode.Home) && Net.Role == NetRole.Guest) Match.ToggleRenderPose();
             if (DevKeys && Input.GetKeyDown(KeyCode.F10)) SafeRun(ToggleDrive, "P2 test drive");

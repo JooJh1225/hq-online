@@ -9,7 +9,11 @@
 //   state     "lobby" or "match"
 //   ver       the mod version shown to people (Boot.Version)
 //   ping      the host's ping location (SteamNetworkingUtils), for an estimated ping
-// The sessions stay on the Steam relay (SteamLink.StayOnRelay), so nobody sees anyone's address.
+// Lobbies in a match are listed too ("in match": joining one watches the fight and queues up).
+// Friends' lobbies: Steam's public list cannot show friends-only lobbies, and most lobbies are
+// friends-only (the default). So Find Lobby also lists the lobby each Steam friend playing the game
+// is in (SteamFriends.GetFriendGamePlayed), marked "friend"; Steam lets a friend join those.
+// Public lobbies stay on the Steam relay, so nobody sees anyone's address there.
 //
 // Testing with few people: with HQOnline\testlobby.txt present the lobby data key is
 // "hqonline_test", so test lobbies only show to other games with that file and never in the
@@ -27,6 +31,7 @@ namespace HQOnline
         public CSteamID Id, Host;
         public string Name = "", State = "", Ver = "";
         public int Members, Limit, PingMs = -1;
+        public bool Friend;   // a Steam friend's lobby (may be friends-only)
     }
 
     public static class LobbyBrowser
@@ -38,6 +43,9 @@ namespace HQOnline
         public static string Error = "";
 
         static CallResult<LobbyMatchList_t> crList;
+        static Callback<LobbyDataUpdate_t> cbData;
+        static readonly List<CSteamID> friendLobbies = new List<CSteamID>();
+        static readonly List<LobbyInfo> publicFound = new List<LobbyInfo>();
 
         static bool TestMode()
         {
@@ -63,6 +71,7 @@ namespace HQOnline
                 crList.Set(SteamMatchmaking.RequestLobbyList());
                 Busy = true; Error = ""; LastAt = Time.realtimeSinceStartup;
                 Log("asking Steam for open lobbies (" + Key + "=" + Msg.Proto + ")");
+                FindFriendLobbies();
             }
             catch (Exception e) { Busy = false; Error = "lobby list failed"; Log("request failed: " + e.Message); }
         }
@@ -70,30 +79,95 @@ namespace HQOnline
         static void OnList(LobbyMatchList_t r, bool ioFailure)
         {
             Busy = false;
-            Found.Clear();
-            if (ioFailure) { Error = "lobby list failed (network)"; Log(Error); return; }
+            publicFound.Clear();
+            if (ioFailure) { Error = "lobby list failed (network)"; Log(Error); Merge(); return; }
             var own = Plugin.Net != null ? Plugin.Net.Lobby : CSteamID.Nil;
+            int inMatch = 0;
             for (int i = 0; i < (int)r.m_nLobbiesMatching; i++)
             {
                 var id = SteamMatchmaking.GetLobbyByIndex(i);
                 // With devkeys.txt this game's own lobby stays in the list (marked), so one PC can
                 // check that a public lobby is listed.
                 if (!id.IsValid() || (id == own && !Plugin.DevKeys)) continue;
-                var l = new LobbyInfo { Id = id };
-                l.Name = SteamMatchmaking.GetLobbyData(id, "name");
-                l.State = SteamMatchmaking.GetLobbyData(id, "state");
-                l.Ver = SteamMatchmaking.GetLobbyData(id, "ver");
-                ulong h; if (ulong.TryParse(SteamMatchmaking.GetLobbyData(id, "host"), out h)) l.Host = new CSteamID(h);
-                l.Members = SteamMatchmaking.GetNumLobbyMembers(id);
-                l.Limit = SteamMatchmaking.GetLobbyMemberLimit(id);
-                l.PingMs = EstimatePing(SteamMatchmaking.GetLobbyData(id, "ping"));
-                if (string.IsNullOrEmpty(l.Name)) l.Name = "Lobby " + (id.m_SteamID % 10000);
+                var l = Make(id);
+                if (l.State == "match") inMatch++;
                 if (id == own) l.Name += " (yours)";
-                Found.Add(l);
+                publicFound.Add(l);
             }
-            // Lowest estimated ping first; unknown at the end.
-            Found.Sort((a, b) => (a.PingMs < 0 ? 999999 : a.PingMs).CompareTo(b.PingMs < 0 ? 999999 : b.PingMs));
-            Log(r.m_nLobbiesMatching + " open lobbies");
+            Log(r.m_nLobbiesMatching + " public lobbies (" + inMatch + " in a match)");
+            Merge();
+        }
+
+        static LobbyInfo Make(CSteamID id)
+        {
+            var l = new LobbyInfo { Id = id };
+            l.Name = Clean(SteamMatchmaking.GetLobbyData(id, "name"));
+            l.State = SteamMatchmaking.GetLobbyData(id, "state");
+            l.Ver = Clean(SteamMatchmaking.GetLobbyData(id, "ver"));
+            ulong h; if (ulong.TryParse(SteamMatchmaking.GetLobbyData(id, "host"), out h)) l.Host = new CSteamID(h);
+            l.Members = SteamMatchmaking.GetNumLobbyMembers(id);
+            l.Limit = SteamMatchmaking.GetLobbyMemberLimit(id);
+            l.PingMs = EstimatePing(SteamMatchmaking.GetLobbyData(id, "ping"));
+            if (string.IsNullOrEmpty(l.Name)) l.Name = "Lobby " + (id.m_SteamID % 10000);
+            return l;
+        }
+
+        // Lobby data is written by whoever hosts it: shown as plain text, short.
+        static string Clean(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return "";
+            var sb = new System.Text.StringBuilder(Math.Min(s.Length, 32));
+            foreach (char c in s) { if (sb.Length >= 32) break; if (c >= 0x20 && c != '<' && c != '>') sb.Append(c); }
+            return sb.ToString();
+        }
+
+        // ---------- friends' lobbies ----------
+        static void FindFriendLobbies()
+        {
+            friendLobbies.Clear();
+            try
+            {
+                if (cbData == null) cbData = Callback<LobbyDataUpdate_t>.Create(OnData);
+                var app = SteamUtils.GetAppID();
+                var own = Plugin.Net != null ? Plugin.Net.Lobby : CSteamID.Nil;
+                int n = SteamFriends.GetFriendCount(EFriendFlags.k_EFriendFlagImmediate);
+                for (int i = 0; i < n; i++)
+                {
+                    var f = SteamFriends.GetFriendByIndex(i, EFriendFlags.k_EFriendFlagImmediate);
+                    FriendGameInfo_t g;
+                    if (!SteamFriends.GetFriendGamePlayed(f, out g) || g.m_gameID.AppID() != app) continue;
+                    var lobby = g.m_steamIDLobby;
+                    if (!lobby.IsValid() || friendLobbies.Contains(lobby) || (lobby == own && !Plugin.DevKeys)) continue;
+                    friendLobbies.Add(lobby);
+                    SteamMatchmaking.RequestLobbyData(lobby);   // its data arrives in OnData
+                }
+                Log(friendLobbies.Count + " friends in a lobby of the game");
+            }
+            catch (Exception e) { Log("friends' lobbies not read: " + e.Message); }
+            Merge();
+        }
+
+        static void OnData(LobbyDataUpdate_t d)
+        {
+            if (d.m_ulSteamIDLobby != d.m_ulSteamIDMember) return;   // a member's data, not the lobby's
+            foreach (var id in friendLobbies) if (id.m_SteamID == d.m_ulSteamIDLobby) { Merge(); return; }
+        }
+
+        // Public lobbies and friends' lobbies of this version in one list: friends first, then the
+        // lowest estimated ping; unknown ping at the end.
+        static void Merge()
+        {
+            Found.Clear();
+            var seen = new HashSet<ulong>();
+            foreach (var id in friendLobbies)
+            {
+                if (SteamMatchmaking.GetLobbyData(id, Key) != Msg.Proto.ToString()) continue;   // no data yet, or another version
+                var l = Make(id);
+                l.Friend = true;
+                Found.Add(l); seen.Add(id.m_SteamID);
+            }
+            foreach (var l in publicFound) if (seen.Add(l.Id.m_SteamID)) Found.Add(l);
+            Found.Sort((a, b) => a.Friend != b.Friend ? (a.Friend ? -1 : 1) : (a.PingMs < 0 ? 999999 : a.PingMs).CompareTo(b.PingMs < 0 ? 999999 : b.PingMs));
         }
 
         static int EstimatePing(string loc)
@@ -128,7 +202,8 @@ namespace HQOnline
         public static string Line(LobbyInfo l)
         {
             string s = l.Name + "   " + l.Members + "/" + (l.Limit > 0 ? l.Limit : SteamLink.MaxMembers);
-            if (l.State == "match") s += "   in match";
+            if (l.Friend) s += "   friend";
+            if (l.State == "match") s += "   in match (join to watch)";
             s += l.PingMs >= 0 ? "   ~" + l.PingMs + " ms" : "   ? ms";
             return s;
         }

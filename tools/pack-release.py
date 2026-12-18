@@ -1,6 +1,8 @@
-# Builds dist/HQOnline-<version>.zip from build/ and loader/.
+# Builds dist/HQOnline-<version>.zip from build/ and loader/, and dist/SHA256SUMS-<version>.txt
+# with the SHA-256 of every file in the zip and of the zip itself (put it in the release notes;
+# the release workflow also adds hashes computed by GitHub).
 # Usage: python tools/pack-release.py <version>
-import os, sys, zipfile
+import hashlib, os, sys, zipfile
 
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ver = sys.argv[1]
@@ -23,4 +25,17 @@ if missing:
 with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
     for src, name in files:
         z.write(os.path.join(here, src), name)
+def sha(path):
+    h = hashlib.sha256()
+    with open(path, 'rb') as f:
+        for chunk in iter(lambda: f.read(1 << 16), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+sums = os.path.join(here, 'dist', 'SHA256SUMS-%s.txt' % ver)
+with open(sums, 'w', newline='\n') as f:
+    for src, name in files:
+        f.write('%s  %s\n' % (sha(os.path.join(here, src)), name))
+    f.write('%s  %s\n' % (sha(out), os.path.basename(out)))
 print(out)
+print(open(sums).read())

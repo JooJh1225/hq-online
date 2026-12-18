@@ -28,7 +28,7 @@ using UnityEngine;
 
 namespace HQOnline
 {
-    public sealed unsafe partial class SteamLink
+    public sealed partial class SteamLink
     {
         const int IceOff = 0, IceDirect = 2 | 4;   // k_nSteamNetworkingConfig_P2P_Transport_ICE_Enable_Private | _Public
         const string PrefKey = "HQOnline.DirectWithFriends";

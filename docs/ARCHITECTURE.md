@@ -71,7 +71,7 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | 7 | FightLoad | host → guest | (Re)load the fight scene for a new round |
 | 8 | MatchOver | host → guest | Back to the menu |
 | 9 | Snap | host → guest | Inputs + poses, every physics step |
-| 10–11 | FsmEnter, FsmFull | both | Hit detector FSM mirror |
+| 10–11 | FsmEnter, FsmFull | both | Hit detector FSM mirror; FsmFull on the character select: where both cursors are now (to the asker only) |
 | 12 | Pick | guest → host | Character choice (separate-pick mode) |
 | 13–15 | SelOpen, SelEnter, SelClose | host → guest | Shared character select |
 | 16–18 | Pause, Quit, Note | both | Shared pause, leaving, on-screen notes |
@@ -80,6 +80,12 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | 21–22 | Ready, Go | both | Start barrier |
 | 23 | Seats | host → all | P1, P2, the waiting line and the spectators |
 | 24 | Want | member → host | Move me to the spectators (1) or the players (0) |
+| 25 | Kick | host → member | The host removed you: leave the lobby |
+| 26 | Banner | host → all | A big line at the top of the screen (next fight, winner, skipped turn) |
+
+Every message is read with `Wire` (no unsafe code; every read is bounds-checked; over
+`SteamLink.MaxMessage` is not read). What a host may change on the others (globals, stages,
+characters) is on the allow-list in `Rules.cs`; `tests/fuzz` fuzzes both.
 
 ## Source files
 
@@ -87,17 +93,19 @@ both sides compare it in the hello and refuse to play on a mismatch.
 |---|---|
 | `Loader.cs` | Doorstop entry point, start-up, the log |
 | `Plugin.cs` | The MonoBehaviour: update order, debug overlay (F11, keys.txt Overlay=), developer inspector (F8/F9/F10) |
-| `SteamLink.cs` | Lobby, invites, sessions, sending and receiving, connection stats |
+| `SteamLink.cs` | Lobby, invites, sessions, sending and receiving, connection stats, removing a member (Kick) |
+| `Wire.cs` | The byte reader/writer every message goes through |
+| `Rules.cs` | Allow-list of what a host may change; parsers for globals and seats |
 | `NetInput.cs` | Guest: reads and sends its controller. Host: holds it as P2's feed. Input delay measurement |
 | `InputSwap.cs` | Replaces the fighters' Rewired PlayMaker actions so a player can be fed from the network |
 | `Match.cs` | Match setup, scene loads, snapshots, the guest's playback, start barrier, score sync |
 | `FsmRemote.cs` | Mirrors FSM states from host to guest (hit detectors, select cursors) |
 | `Select.cs` | One character select screen for both players |
-| `Rotation.cs` | Seats, waiting line, spectators, winner stays |
+| `Rotation.cs` | Seats, waiting line, spectators, winner stays or host picks, skip turn, sides |
 | `Picker.cs` | Older mode: each player picks on their own select screen |
 | `PauseSync.cs` | One pause for both games |
 | `MenuButton.cs` | The Online Versus button and the lobby screen (a panel laid over the game's main menu) |
-| `Hud.cs` | FPS / ping / loss / input delay in the fight, in the game's font |
+| `Hud.cs` | FPS / ping / loss / input delay in the fight, and the banner, in the game's font |
 | `Overlay.cs` | Text of the debug overlay (F11) |
 | `FramePerf.cs` | Frame timing and long-frame logging |
 | `Keys.cs` | Optional own key bindings for online fights |
@@ -125,5 +133,3 @@ Things that would make online play better, roughly from small to large:
   be blocked by removing its `toPick` transitions).
 - Optional matching input delay for the host, so both players have the same delay.
 - Saving snapshots to a file to watch matches back (the guest's playback code can replay them).
-- Playing on the left side as the guest.
-- Spectators.

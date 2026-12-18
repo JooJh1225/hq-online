@@ -10,12 +10,22 @@
 //     already knows. They write FighterLeft/RightResource and the skin globals themselves.
 //   - CharSel_2players::FSM loads LevelSelect once both are ready.
 //
-// Host: plays P1 as usual. The P2 prompt is answered by the mod and the P2 cursor reads the
-// friend's input (InputSwap + NetInput.Feed), so the friend really chooses on the host's screen.
-// Guest: opens the same screen when the host does. Its two cursor FSMs do not act on their own:
-// they replay every state the host's enter, with the host's variable values (FsmRemote), so the
-// guest sees both cursors move exactly as on the host. It stays there (faded out once both have
-// chosen) until the host has picked the stage and the match loads.
+// Host: each cursor reads its seat's player (InputSwap + NetInput.SeatFeed, or the host's own
+// controller through Match.HostLocal), so the players really choose on the host's screen. The P2
+// controller prompt is answered by the mod.
+// Sides, as in the game's own versus mode: while the host's first "press a button" prompt is up,
+// the first seated player to press anything takes the left side (P1); Rotation.SwapSides moves
+// them there if needed. A remote player's press (or any press while the host has no seat) answers
+// the host's prompt too, so nobody waits for the host.
+// Guest: opens the same screen when the host does. Its "press a button" prompt is answered at
+// once ("cancel" = the game's keyboard path, no controller is assigned): up to 0.12.5 the guest
+// had to press a button first, the cursors only followed the host after that and the press itself
+// could also pick a character on the guest's own cursor ("doubled selection"). Its two cursor FSMs
+// do not act on their own: they replay every state the host's enter, with the host's variable
+// values (FsmRemote). When the cursors appear, the guest asks the host for where both cursors are
+// now (Msg.FsmFull) instead of replaying everything that happened before, so a late or slow game
+// shows the live selection straight away. It stays there (faded out once both have chosen) until
+// the host has picked the stage and the match loads.
 using System;
 using System.Collections.Generic;
 using HutongGames.PlayMaker;
@@ -41,17 +51,56 @@ namespace HQOnline
 
         static bool Online(SteamLink net) { return NetInput.Online(net); }
 
+        // ---------- sides: the first to press takes the left ----------
+        static bool claimOpen;
+        static readonly int[] pressBase = new int[2];
+        static int hostPressBase;
+
+        static void OpenClaim(SteamLink net)
+        {
+            claimOpen = true;
+            pressBase[0] = NetInput.Presses(0); pressBase[1] = NetInput.Presses(1); hostPressBase = Match.HostPresses;
+            if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid())
+            {
+                string msg = Rotation.Name(net, Rotation.Seat[0]) + " vs " + Rotation.Name(net, Rotation.Seat[1]) + ": press any button. The first to press plays on the left (P1).";
+                Hud.Banner(msg, 6f); Hud.SendBanner(net, msg, 6f);
+            }
+        }
+
+        // Host, every frame while the first prompt is up (or just left).
+        static void ClaimUpdate(SteamLink net, bool promptUp)
+        {
+            if (!claimOpen) return;
+            int hs = Rotation.HostSeat(net), claimer = -1;
+            bool hostPressed = Match.HostPresses != hostPressBase;
+            for (int s = 0; s < 2 && claimer < 0; s++)
+                if (s != hs && Rotation.Seat[s].IsValid() && NetInput.Presses(s) != pressBase[s]) claimer = s;
+            if (claimer < 0 && hostPressed && hs >= 0) claimer = hs;
+            if (claimer < 0 && promptUp) return;
+            claimOpen = false;
+            if (claimer < 0 && hs >= 0 && Rotation.Seat[1 - hs].IsValid()) claimer = hs;   // the prompt went: the host pressed
+            if (claimer == 1 && Rotation.Seat[0].IsValid()) Rotation.SwapSides(net, Rotation.Name(net, Rotation.Seat[1]) + " pressed first");
+            if (claimer >= 0) Log(Rotation.Name(net, Rotation.Seat[0]) + " pressed first: left side (P1)");
+            if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid() && claimer >= 0)
+            {
+                string msg = Rotation.Name(net, Rotation.Seat[0]) + " plays left (P1), " + Rotation.Name(net, Rotation.Seat[1]) + " right (P2).";
+                Hud.Banner(msg, 4f); Hud.SendBanner(net, msg, 4f);
+            }
+            // Someone else pressed (or the host has no seat): answer the host's own prompt.
+            if (promptUp && assign && claimer != hs) { assign.SendEvent("cancel"); Log("host's controller prompt answered (cancel)"); }
+        }
+
         public static void OnSceneLoaded(SteamLink net, string name)
         {
             bool wasGuestHere = guestHere;
-            linked = false; assign = null; guestHere = false; skips = 0; hostP1 = hostP2 = null;
+            linked = false; assign = null; guestHere = false; skips = 0; hostP1 = hostP2 = null; claimOpen = false;
             if (waitingShown || wasGuestHere) { waitingShown = false; if (Plugin.Inst != null) Plugin.Inst.Say("", 0f); }
             bool host = Online(net) && net.Role == NetRole.Host;
             if (name == Scene)
             {
                 guestOpening = false;
                 Shared = false;
-                if (host) { hostSession = true; Send(net, Msg.SelOpen); Log("told the friend to open the character select"); }
+                if (host) { hostSession = true; Send(net, Msg.SelOpen); Log("told the friend to open the character select"); OpenClaim(net); }
                 else if (Online(net) && net.Role == NetRole.Guest) guestHere = true;
             }
             else if (name == MenuScene && hostSession)
@@ -77,10 +126,12 @@ namespace HQOnline
 
         // Host: each cursor reads its seat's player; the host's own seat reads the game's own
         // input for P1 (as without the mod) or the host's feed for P2.
+        // Both seats read a feed, the host's seat too (Match.HostLocal reads the host's keyboard and
+        // pads together), so it does not matter which controller the game's prompt assigned.
         static void SetFeeds(SteamLink net)
         {
             int hs = Rotation.HostSeat(net);
-            InputSwap.Feeds[0] = hs == 0 ? null : NetInput.SeatFeed(0);
+            InputSwap.Feeds[0] = hs == 0 ? Match.HostLocal : NetInput.SeatFeed(0);
             InputSwap.Feeds[1] = hs == 1 ? Match.HostLocal : NetInput.SeatFeed(1);
         }
 
@@ -140,11 +191,29 @@ namespace HQOnline
                 return;
             }
 
+            bool host = net.Role == NetRole.Host;
+            if (!assign) assign = Find("AssignControllers", "FSM");
+            string prompt = assign ? assign.ActiveStateName : "";
+            // Host: the first seated player to press takes the left side (see the top).
+            if (host)
+            {
+                if (Rotation.HostSeat(net) >= 0) Match.SampleHostLocal(net);
+                ClaimUpdate(net, prompt == "ListenToButton");
+            }
+            // Guest: its own "press a button" prompt only holds the screen up; nothing it assigns
+            // is used (the guest's input is read from all its controllers). "cancel" is the game's
+            // keyboard path (AssignControllers::FSM, dump of 12-06).
+            else if (prompt == "ListenToButton" && Now >= nextSkip)
+            {
+                nextSkip = Now + 0.2f;
+                Log("answering this game's controller prompt (cancel): the cursors follow the host");
+                assign.SendEvent("cancel");
+            }
+
             // The second "press any button" is for a local P2; there is none.
             if (Now >= nextSkip)
             {
                 nextSkip = Now + 0.2f;
-                if (!assign) assign = Find("AssignControllers", "FSM");
                 if (assign && assign.ActiveStateName == "ListenToButton 2")
                 {
                     // "fail" is what moved it on in the recording; "cancel" is the keyboard way.
@@ -154,7 +223,9 @@ namespace HQOnline
                 }
             }
 
-            if (!linked && Now >= nextTry)
+            // A guest looks for its cursors every frame: before they follow the host, its own
+            // controller would move them.
+            if (!linked && (Now >= nextTry || !host))
             {
                 nextTry = Now + 0.25f;
                 var p1 = Find("CharacterSelectP1", "CharSelectFSM");
@@ -177,7 +248,9 @@ namespace HQOnline
                     {
                         int blocked = BlockLevelLoad();
                         FsmRemote.GuestLinkSelect(p1, p2);
-                        Log("guest: both cursors follow the host (" + blocked + " level loads blocked; P1 in " + p1.ActiveStateName + ", P2 in " + p2.ActiveStateName + ")");
+                        FsmRemote.GuestPump(false, 0f);   // passive now, before this frame's input
+                        AskSnapshot(net);
+                        Log("guest: both cursors follow the host (" + blocked + " level loads blocked; P1 in " + p1.ActiveStateName + ", P2 in " + p2.ActiveStateName + "); asked the host where they are now");
                     }
                 }
                 else if (Now >= nextNote)
@@ -191,9 +264,11 @@ namespace HQOnline
                 }
             }
 
-            if (linked && net.Role == NetRole.Host && Rotation.HostSeat(net) == 1) Match.SampleHostLocal(net);
             if (linked && net.Role == NetRole.Guest)
             {
+                // The host's cursors were not up yet when this game asked: ask again until the
+                // host's answer (a complete entry) has arrived.
+                if (!FsmRemote.SelectFull && Now >= snapshotRetry) AskSnapshot(net);
                 FsmRemote.GuestPump(false, 0f);
                 if (!waitingShown)
                 {
@@ -206,6 +281,14 @@ namespace HQOnline
                     }
                 }
             }
+        }
+
+        static float snapshotRetry;
+        static void AskSnapshot(SteamLink net)
+        {
+            snapshotRetry = Now + 1.5f;
+            tx.Reset(); tx.U8(Msg.FsmFull);
+            net.Send(tx, 1, true);
         }
 
         static string St(string objectName, string fsmName)

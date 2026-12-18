@@ -14,17 +14,17 @@ own rules screen, two-player character select, characters and stages.
 
 | | |
 |---|---|
-| Mod version | 0.12.4 (beta) — see [CHANGELOG](CHANGELOG.md) |
+| Mod version | 0.13.0 (beta) — see [CHANGELOG](CHANGELOG.md) |
 | Tested game version | Hellish Quart Early Access v.2026.11.23.1 |
 | Platform | Windows, Steam version of the game |
-| Players | 2 fighting, up to 6 more waiting and watching (winner stays) |
+| Players | 2 fighting, up to 6 more waiting and watching (winner stays, or the host picks) |
 
 ## Requirements
 
 - Everyone owns Hellish Quart on Steam. Invites need **Steam friends**; public lobbies (Find
   Lobby) do not.
-- Everyone installs the mod, in a version that plays together: all **0.12.x** releases do
-  (network version 12). Anyone else shows as *other version* in the lobby and can't play.
+- Everyone installs the mod, in a version that plays together: everyone on **0.13.x**
+  (network version 13; 0.12.x players need to update). Anyone else shows as *other version* in the lobby and can't play.
 - The Steam overlay is enabled (invites are sent and accepted through it).
 
 ## Compared with Steam Remote Play / Parsec
@@ -94,7 +94,9 @@ Leave Lobby (or closing the game) takes you out; the host leaving closes the lob
 **Public lobbies.** Before or after creating the lobby, the host can switch **Lobby: Friends Only**
 to **Lobby: Public** (the button then reads **Create Public Lobby**). Anyone with the same version then sees it under **Find Lobby** on their
 lobby screen (host name, players, in match or not, estimated ping) and joins it by selecting it;
-no invite or Steam friendship needed. The list refreshes every 15 s.
+no invite or Steam friendship needed. The list refreshes every 15 s. Find Lobby also lists the
+lobbies your Steam friends are in (marked "friend"), friends-only ones included. A lobby that is
+in a match can be joined too: you watch the fight and get in line.
 
 ### Lobby: taking turns
 
@@ -108,10 +110,26 @@ the character select for the new pair. The host waits in line like everyone else
 game still runs every fight, so the host has to stay in the lobby (if the host leaves, the lobby
 closes for everyone). If a player leaves, the next in line takes the seat.
 
+**Sides.** On the character select, the first of the two players to press any button plays on
+the left (P1), as in the game's own versus mode. A big line at the top of every screen says who
+fights next, who won and whose turn was skipped.
+
+**Host controls** (lobby screen):
+
+- **Turns: Winner Stays / Host Picks.** With Host Picks, after each battle everyone goes back to
+  the lobby screen and the host chooses the next pair.
+- **On select:** what selecting a name does: **Move** (between Players and Spectators),
+  **Make P1**, **Make P2** (between matches), **Skip Turn** (someone waiting goes to the end of
+  the line; a seated player gives the seat to the next in line), or **Remove** (out of the lobby;
+  select the name twice to confirm; that player cannot come back into this lobby).
+- **F5** in a fight or on the character select skips the turn of the seated player who has not
+  pressed anything for the longest time, for players who went AFK (change it with `SkipTurn=` in
+  `HQOnline/keys.txt`).
+
 The lobby screen has two lists: **Players** (P1, P2 and the waiting line) and **Spectators**, who
 only watch and never get a turn. Everyone joins Players; **Watch Instead** moves you to
 Spectators and **Join Players** puts you back at the end of the line. The host can also select
-any name to move that person to the other list. Someone in P1 or P2 can move only between
+any name to move that person to the other list (or use the other host controls above). Someone in P1 or P2 can move only between
 matches, not during the character select or a fight. Start Match needs two players.
 
 The pair and the line are also shown in the debug overlay (F11).
@@ -120,6 +138,7 @@ The pair and the line are also shown in the debug overlay (F11).
 
 | Key | What it does |
 |---|---|
+| F5 | Host: skip the turn of the AFK player (fight or character select). `SkipTurn=` in `HQOnline/keys.txt` |
 | F6 | Friend: flip the sidestep (up/down) direction if it feels reversed |
 | F11 | Debug overlay (connection, input, recent log). Change it with `Overlay=` in `HQOnline/keys.txt`; it was F7 before 0.12.5, which clashed with the game's camera mode |
 | Home | Friend: turn render-time pose smoothing off/on (on by default) |
@@ -143,7 +162,7 @@ The text turns orange below 50 FPS, above 120 ms ping or at 3% loss.
 | Problem | What to do |
 |---|---|
 | No Online Versus button | The files are not next to `Hellish Quart.exe`, or another mod loader replaced `winhttp.dll`. Unzip again with the game closed. |
-| *Version mismatch* or *other version* | Everyone installs a 0.12.x release (best: the latest). |
+| *Version mismatch* or *other version* | Everyone installs a 0.13.x release (best: the latest). |
 | The invite never arrives | Check that the Steam overlay is on for Hellish Quart and that you are Steam friends. The friend can also right-click the host > Join Game. |
 | Antivirus removed `winhttp.dll` | Restore it or add an exception; without it the mod does not load. |
 | Stutter or long delay | Press F11 and check ping and loss. A wired connection helps most. |
@@ -165,6 +184,39 @@ friends-only lobby can see each other's IP address (see How it works). The log f
 (`HQOnline\hq-online.log`) contains both players' Steam names; keep that in mind before posting
 it publicly.
 
+## Security
+
+Fair questions get asked about a mod that talks to other players' games, so here is how it works:
+
+- **Loading.** No scripts and no injection into other programs. UnityDoorstop's open-source
+  `winhttp.dll` sits next to the game exe; when the game loads it, it loads `HQOnline.dll` into
+  the game's own Mono runtime (the same way BepInEx works).
+- **Network.** Only through Steam (SteamNetworkingMessages). Sessions are accepted only from
+  people in your lobby (or the friend or listed host you are joining); everything else is dropped.
+  With people who are not your Steam friends, traffic stays on Valve's relay and no IP address is
+  shared.
+- **Reading messages.** A small hand-written binary reader (`Wire.cs`) with no unsafe code and no
+  pointers. Every read is checked against the message length, messages over 64 KB are not read,
+  strings and counts are limited, and a damaged message is dropped whole. There is no
+  BinaryFormatter, JSON or object deserialization, reflection, `Assembly.Load`, process start or
+  file write driven by network data.
+- **What a host can change.** The host runs the fight, so other games follow it, but only within
+  an allow-list (`Rules.cs`): a fixed list of match settings, character names of the form
+  `Characters\Character<name>`, and stages from the game's own stage list. Anything else is
+  refused and logged. A modified host could still spoil a match (for example by sending wrong
+  poses), but cannot make your game load other scenes or change other settings.
+- **Tests.** `tests/fuzz` fuzzes the message readers and the allow-list (GitHub Actions runs a
+  million cases on every push).
+- **Builds.** GitHub cannot build the DLL (it needs the game's own files), so releases are built
+  on the maintainer's PC with a deterministic build. GitHub Actions adds the SHA-256 of every
+  release file to the release notes; anyone with the game can rebuild and compare.
+- **Honestly:** much of the code was written with AI help and it has had no independent security
+  audit. The source is public; reports are welcome.
+
+**Recommended settings:** use friends-only lobbies with people you don't know well (the default),
+keep **Direct with Friends** for real friends only (it shares IP addresses between friends), and
+only install releases from this repository.
+
 ## Known limitations
 
 - The friend sees the fight about ping + 40 ms later than the host.
@@ -174,8 +226,6 @@ it publicly.
 - Characters or swords may occasionally snap for a moment.
 - In a lobby with more than two people, both players are about ping + 40 ms behind the host's
   game when the host is not playing (the host's game runs the fight).
-- When the host is not playing, the host still has to press a button at the character select's
-  "press any button" prompt.
 
 ## Uninstall
 
@@ -194,11 +244,14 @@ and Python.
 
 ```
 bash build.sh                        # compiles against the game's own DLLs; installs into the game folder if it is closed
-python tools/pack-release.py 0.12.4  # needs loader/winhttp.dll, see loader/README.md
+python tools/pack-release.py 0.13.0  # needs loader/winhttp.dll, see loader/README.md; also writes SHA256SUMS
+dotnet run -c Release --project tests/fuzz   # tests and fuzzing of the network message readers
 ```
 
 Set `HQ_GAME` if the game is not in the default Steam folder. No game files are in this
-repository; the build references the ones in your install.
+repository; the build references the ones in your install. The build is deterministic: the same
+source and game version give a byte-identical `HQOnline.dll`, so you can compare its SHA-256 with
+the one in the release notes.
 
 Developer keys (F8 scene dump, F9 recording, F10 P2 test input) are off by default. An empty
 file named `devkeys.txt` in the game's `HQOnline` folder turns them on.
@@ -231,16 +284,16 @@ Steam 친구나 공개 로비의 다른 사람과 **Hellish Quart** 온라인 �
 
 | | |
 |---|---|
-| 모드 버전 | 0.12.4 (베타) — [변경 기록](CHANGELOG.md) |
+| 모드 버전 | 0.13.0 (베타) — [변경 기록](CHANGELOG.md) |
 | 시험한 게임 버전 | Hellish Quart Early Access v.2026.11.23.1 |
 | 환경 | Windows, Steam판 |
-| 인원 | 대전 2명 + 대기·관전 최대 6명 (이긴 사람이 남음) |
+| 인원 | 대전 2명 + 대기·관전 최대 6명 (이긴 사람이 남거나 방장이 지정) |
 
 ### 필요 조건
 
 - 모두 Steam에서 게임을 갖고 있어야 합니다. 초대는 **Steam 친구**끼리만 되고, 공개 로비(Find Lobby)는
   친구가 아니어도 됩니다.
-- 모두 서로 같이 할 수 있는 버전의 모드를 설치합니다. **0.12.x**끼리는 모두 됩니다(네트워크 버전 12).
+- 모두 서로 같이 할 수 있는 버전의 모드를 설치합니다. **0.13.x**끼리 됩니다(네트워크 버전 13, 0.12.x는 업데이트 필요).
   맞지 않는 사람은 로비에 *other version*으로 표시되고 대전할 수 없습니다.
 - Steam 오버레이가 켜져 있어야 초대를 보내고 받을 수 있습니다.
 
@@ -308,7 +361,8 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 **공개 로비.** 방장은 로비를 만들기 전이나 후에 **Lobby: Friends Only**를 **Lobby: Public**으로 바꿀 수
 있습니다(이때 버튼은 **Create Public Lobby**로 바뀝니다). 그러면 같은 버전을 쓰는 사람 누구나 로비 화면의 **Find Lobby**에서 그 로비(방장 이름, 인원,
 경기 중 여부, 예상 핑)를 보고 눌러서 들어올 수 있습니다. 초대나 Steam 친구 관계가 필요 없습니다.
-목록은 15초마다 새로 고칩니다.
+목록은 15초마다 새로 고칩니다. Find Lobby에는 Steam 친구가 들어가 있는 로비도 나옵니다("friend" 표시,
+친구 전용 로비 포함). 경기 중인 로비에도 들어갈 수 있고, 들어가면 경기를 관전하면서 줄을 섭니다.
 
 ### 로비: 돌아가며 하기
 
@@ -328,12 +382,26 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 옮길 수도 있습니다. P1이나 P2에 앉은 사람은 경기와 경기 사이에만 옮길 수 있습니다(캐릭터 선택이나
 경기 중에는 안 됨). Start Match는 대전 쪽에 두 명이 있어야 됩니다.
 
+**좌우 진영.** 캐릭터 선택 화면에서 두 선수 중 먼저 아무 버튼이나 누른 사람이 왼쪽(P1)이 됩니다.
+게임 자체 대전 모드와 같습니다. 다음 대전, 승자, 건너뛴 차례는 모든 화면 위 가운데에 크게 표시됩니다.
+
+**방장 기능**(로비 화면):
+
+- **Turns: Winner Stays / Host Picks.** Host Picks로 두면 배틀이 끝날 때마다 모두 로비 화면으로 돌아가고
+  방장이 다음 대전을 고릅니다.
+- **On select:** 이름을 눌렀을 때 할 일. **Move**(Players와 Spectators 사이 이동), **Make P1**,
+  **Make P2**(경기와 경기 사이), **Skip Turn**(기다리는 사람은 줄 맨 뒤로, 앉아 있는 사람은 다음 사람에게
+  자리를 넘김), **Remove**(로비에서 내보내기, 이름을 두 번 눌러 확인, 그 로비에는 다시 못 들어옴).
+- 경기나 캐릭터 선택 중 **F5**를 누르면 가장 오래 아무것도 누르지 않은 선수(AFK)의 차례를 건너뜁니다
+  (`HQOnline/keys.txt`의 `SkipTurn=`으로 변경).
+
 대전 상대와 줄은 디버그 화면(F11)에서도 볼 수 있습니다.
 
 ### 키
 
 | 키 | 기능 |
 |---|---|
+| F5 | 방장: AFK 선수 차례 건너뛰기(경기·캐릭터 선택 중). `HQOnline/keys.txt`의 `SkipTurn=` |
 | F6 | 친구: 옆걸음(위/아래) 방향이 반대로 느껴질 때 뒤집기 |
 | F11 | 디버그 화면(연결 상태, 입력, 최근 기록). `HQOnline/keys.txt`의 `Overlay=`로 바꿀 수 있습니다. 0.12.5 전에는 F7이었는데 게임의 카메라 모드 키와 겹쳤습니다 |
 | Home | 친구: 렌더 직전 자세 반영 끄기/켜기 (기본 켜짐) |
@@ -356,7 +424,7 @@ FPS 50 미만, 핑 120ms 초과, 손실 3% 이상이면 주황색으로 바뀝�
 | 증상 | 해결 |
 |---|---|
 | Online Versus 버튼이 없음 | 파일이 `Hellish Quart.exe` 옆에 없거나 다른 모드 로더가 `winhttp.dll`을 덮어썼습니다. 게임을 끄고 다시 압축을 풉니다. |
-| *Version mismatch* 또는 *other version* | 모두 0.12.x 릴리스를 설치합니다(가능하면 최신). |
+| *Version mismatch* 또는 *other version* | 모두 0.13.x 릴리스를 설치합니다(가능하면 최신). |
 | 초대가 안 옴 | 게임의 Steam 오버레이가 켜져 있는지, Steam 친구인지 확인합니다. 친구 목록에서 방장 우클릭 > 게임 참가도 됩니다. |
 | 백신이 `winhttp.dll`을 지움 | 복원하거나 예외로 등록합니다. 없으면 모드가 불러와지지 않습니다. |
 | 끊김, 큰 지연 | F11로 핑과 손실을 확인합니다. 유선 연결이 가장 효과적입니다. |
@@ -376,6 +444,31 @@ HQ Online은 `winhttp.dll`(UnityDoorstop)로 불러옵니다. 자체 `winhttp.dl
 있으면 친구 전용 로비의 Steam 친구끼리는 서로의 IP 주소를 알 수 있습니다(동작 방식 참고). 로그 파일(`HQOnline\hq-online.log`)에는 두 사람의 Steam 이름이
 들어가니 공개된 곳에 올릴 때 참고하세요.
 
+### 보안
+
+- **불러오기:** 스크립트나 다른 프로그램 주입은 없습니다. 오픈소스 UnityDoorstop의 `winhttp.dll`이
+  게임 exe 옆에 있고, 게임이 그것을 불러올 때 `HQOnline.dll`을 게임의 Mono 런타임에 함께 불러옵니다
+  (BepInEx와 같은 방식).
+- **네트워크:** Steam(SteamNetworkingMessages)만 씁니다. 로비 멤버(또는 참가하려는 친구·목록의 방장)의
+  세션만 받고 나머지는 버립니다. Steam 친구가 아닌 사람과는 Valve 릴레이만 써서 IP가 공유되지 않습니다.
+- **메시지 읽기:** 직접 만든 작은 바이너리 리더(`Wire.cs`)이고 unsafe 코드나 포인터가 없습니다. 모든 읽기가
+  메시지 길이 안인지 검사하고, 64KB가 넘는 메시지는 읽지 않으며, 문자열과 개수에 상한이 있고, 손상된
+  메시지는 통째로 버립니다. BinaryFormatter, JSON·객체 역직렬화, 리플렉션, `Assembly.Load`, 프로세스
+  실행, 네트워크 데이터에 따른 파일 쓰기는 없습니다.
+- **방장이 바꿀 수 있는 것:** 경기는 방장 게임이 돌리므로 다른 게임은 방장을 따르지만, 허용 목록
+  (`Rules.cs`) 안에서만입니다. 정해진 경기 설정, `Characters\Character<이름>` 형태의 캐릭터, 게임 자체
+  스테이지 목록의 스테이지만 받고 나머지는 거부하고 로그에 남깁니다. 변조된 방장이 경기를 망칠 수는
+  있지만(잘못된 자세를 보내는 등) 다른 씬을 불러오게 하거나 다른 설정을 바꿀 수는 없습니다.
+- **테스트:** `tests/fuzz`가 메시지 리더와 허용 목록을 퍼징합니다(GitHub Actions가 푸시마다 100만 건).
+- **빌드:** DLL은 게임 파일이 있어야 빌드되므로 GitHub에서는 빌드할 수 없고, 관리자 PC에서 결정적
+  빌드로 만듭니다. GitHub Actions가 릴리스 파일마다 SHA-256을 릴리스 노트에 추가하고, 게임이 있는
+  사람은 직접 빌드해서 비교할 수 있습니다.
+- **솔직히:** 코드의 상당 부분은 AI 도움으로 작성됐고 독립적인 보안 감사는 받지 않았습니다. 소스는
+  공개돼 있으니 문제를 찾으면 알려 주세요.
+
+**권장 설정:** 잘 모르는 사람과는 친구 전용 로비(기본값)를 쓰고, **Direct with Friends**는 진짜 친구와만
+쓰세요(친구끼리 IP가 공유됩니다). 릴리스는 이 저장소에서만 받으세요.
+
 ### 알려진 한계
 
 - 친구 쪽은 방장보다 핑 + 약 40ms 늦게 보입니다.
@@ -384,8 +477,6 @@ HQ Online은 `winhttp.dll`(UnityDoorstop)로 불러옵니다. 자체 `winhttp.dl
 - 캐릭터나 칼이 가끔 순간적으로 튈 수 있습니다.
 - 세 명 이상 로비에서 방장이 대전하지 않을 때는 두 선수 모두 방장 게임보다 핑 + 약 40 ms 늦게
   봅니다(경기는 방장 게임에서 계산됩니다).
-- 방장이 대전하지 않을 때도 캐릭터 선택의 "아무 버튼이나 누르기" 화면에서는 방장이 버튼을 눌러야
-  합니다.
 
 ### 지우기 / 문제 신고
 

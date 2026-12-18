@@ -1,6 +1,7 @@
 // Own keys for online fights, and the key for the debug overlay. Saved in <game>/HQOnline/keys.txt.
 // Overlay=F11 there picks the overlay key (any Unity KeyCode name; None turns it off). It was F7
-// before 0.12.5, which is also the game's own camera/replay key.
+// before 0.12.5, which is also the game's own camera/replay key. SkipTurn=F5 is the host's key to
+// skip an AFK player's turn in a fight or on the character select (Rotation.SkipAfk).
 //
 // When switched on, these keys are added to what the player's Rewired controllers give
 // (InputSample.Sample), and while a fight is linked the game's own keyboard bindings for the
@@ -23,6 +24,8 @@ namespace HQOnline
         public static bool Enabled;
         public static KeyCode OverlayKey = KeyCode.F11;   // shows/hides the debug overlay (Plugin)
         public static string OverlayName { get { return OverlayKey == KeyCode.None ? "no key" : OverlayKey.ToString(); } }
+        public static KeyCode SkipKey = KeyCode.F5;   // host: skip the AFK player's turn (Rotation.SkipAfk)
+        public static string SkipName { get { return SkipKey == KeyCode.None ? "no key" : SkipKey.ToString(); } }
         public static string Pick = "";   // the character to play as a guest ("" = the host chooses), see Match
 
         const float DoubleTime = 0.3f;
@@ -33,7 +36,7 @@ namespace HQOnline
         {
             try
             {
-                bool hasOverlay = false;
+                bool hasOverlay = false, hasSkip = false;
                 if (File.Exists(FilePath))
                 {
                     foreach (var raw in File.ReadAllLines(FilePath))
@@ -50,14 +53,21 @@ namespace HQOnline
                             catch { Boot.Log("[keys] Overlay=" + v + " is not a key name, using " + OverlayKey); }
                             continue;
                         }
+                        if (k == "SkipTurn")
+                        {
+                            hasSkip = true;
+                            try { SkipKey = (KeyCode)Enum.Parse(typeof(KeyCode), v, true); }
+                            catch { Boot.Log("[keys] SkipTurn=" + v + " is not a key name, using " + SkipKey); }
+                            continue;
+                        }
                         int i = Array.IndexOf(Names, k);
                         if (i < 0) continue;
                         try { Key[i] = (KeyCode)Enum.Parse(typeof(KeyCode), v); } catch { Key[i] = KeyCode.None; }
                     }
                 }
-                // Write the Overlay line once so players can find and change it.
-                if (!hasOverlay) Save();
-                Boot.Log("[keys] loaded, overlay key " + OverlayName + ", own keys " + (Enabled ? "on" : "off") + ": " + Summary());
+                // Write the Overlay and SkipTurn lines once so players can find and change them.
+                if (!hasOverlay || !hasSkip) Save();
+                Boot.Log("[keys] loaded, overlay key " + OverlayName + ", skip turn key " + SkipName + ", own keys " + (Enabled ? "on" : "off") + ": " + Summary());
             }
             catch (Exception e) { Boot.Log("[keys] load failed: " + e.Message); }
         }
@@ -66,7 +76,7 @@ namespace HQOnline
         {
             try
             {
-                var lines = new List<string> { "Enabled=" + (Enabled ? "1" : "0"), "Pick=" + Pick, "Overlay=" + OverlayKey };
+                var lines = new List<string> { "Enabled=" + (Enabled ? "1" : "0"), "Pick=" + Pick, "Overlay=" + OverlayKey, "SkipTurn=" + SkipKey };
                 for (int i = 0; i < Count; i++) lines.Add(Names[i] + "=" + Key[i]);
                 File.WriteAllLines(FilePath, lines.ToArray());
                 Boot.Log("[keys] saved, own keys " + (Enabled ? "on" : "off") + ": " + Summary());

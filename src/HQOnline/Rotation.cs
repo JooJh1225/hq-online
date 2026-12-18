@@ -16,6 +16,17 @@
 //     can move anyone) never take a seat; a seated player moves only outside a match and the
 //     character select
 //   - every change goes to everyone as Msg.Seats
+//   - Turns (lobby screen, host): Winner Stays as above, or Host Picks: after a battle won with
+//     someone waiting, everyone goes back to the lobby screen and the host chooses the next pair
+//   - the host's own controls on the lobby screen (select a name): move between Players and
+//     Spectators, make P1 / make P2 (outside a match), skip a turn, remove from the lobby (Kick)
+//   - skip a turn: someone waiting goes to the end of the line; a seated player gives the seat to
+//     the head of the line (on the character select the new player takes over the cursor at once,
+//     in a fight the new pair starts from the character select). In a fight or on the character
+//     select the host's Skip key (F5, keys.txt SkipTurn=) skips the seated player who has not
+//     pressed anything for the longest time (AFK).
+//   - sides: on the character select the first seated player to press a button takes the left
+//     side (P1), as in the game's own versus mode (Select.cs calls SwapSides)
 // Member: Msg.Seats tells it its seat (P1 / P2) or that it watches, and who the spectators are.
 // Its own move goes to the host as Msg.Want.
 using System;
@@ -58,6 +69,104 @@ namespace HQOnline
         public static bool Taking { get { return Line.Count > 0; } }   // more people than seats
         public static bool IsSpectator(CSteamID id) { return Spectators.Contains(id); }
 
+        // ---------- turns: winner stays or the host picks ----------
+        const string PicksPref = "HQOnline.HostPicks";
+        static bool picksLoaded, hostPicks;
+        public static bool HostPicks
+        {
+            get { if (!picksLoaded) { picksLoaded = true; try { hostPicks = PlayerPrefs.GetInt(PicksPref, 0) == 1; } catch (Exception) { } } return hostPicks; }
+            set
+            {
+                if (HostPicks == value) return;
+                hostPicks = value;
+                try { PlayerPrefs.SetInt(PicksPref, value ? 1 : 0); PlayerPrefs.Save(); } catch (Exception) { }
+                Log("turns: " + (value ? "the host picks the next pair" : "winner stays"));
+            }
+        }
+
+        // Host, outside a match: put a member in seat 0 (P1) or 1 (P2). Whoever had that seat goes
+        // to the head of the line; a member already in the other seat swaps sides.
+        public static void SetSeat(SteamLink net, CSteamID id, int seat)
+        {
+            if (net.Role != NetRole.Host || !id.IsValid() || seat < 0 || seat > 1 || net.IsBanned(id)) return;
+            if (Busy) { Say(net, "Seats can be set between matches.", 3f, false); return; }
+            if (Seat[seat] == id) return;
+            if (Seat[1 - seat] == id) { SwapSides(net, "set by the host"); return; }
+            if (id != net.Self && net.ProtoOf(id) != Msg.Proto) { Say(net, Name(net, id) + " is not connected yet.", 3f, false); return; }
+            var before = Seat[seat];
+            Seat[seat] = id; Line.Remove(id); Spectators.Remove(id);
+            if (before.IsValid()) Line.Insert(0, before);
+            NetInput.SeatChanged(seat);
+            Log(Name(net, id) + " set as P" + (seat + 1) + " by the host" + (before.IsValid() ? "; " + Name(net, before) + " to the head of the line" : ""));
+            Changed(net);
+        }
+
+        // Left and right change places (Select.cs: the first to press takes the left side).
+        public static void SwapSides(SteamLink net, string why)
+        {
+            if (net.Role != NetRole.Host) return;
+            var t = Seat[0]; Seat[0] = Seat[1]; Seat[1] = t;
+            NetInput.SeatChanged(0); NetInput.SeatChanged(1);
+            Log("sides swapped (" + why + "): P1 " + Name(net, Seat[0]) + ", P2 " + Name(net, Seat[1]));
+            Changed(net);
+        }
+
+        // Host: skip a member's turn (AFK). See the top of the file.
+        public static void Skip(SteamLink net, CSteamID id)
+        {
+            if (net.Role != NetRole.Host || !id.IsValid()) return;
+            int seat = SeatOf(id);
+            if (seat < 0)
+            {
+                if (!Line.Contains(id)) return;
+                if (Line.Count < 2) { Say(net, "No one else is waiting.", 3f, false); return; }
+                Line.Remove(id); Line.Add(id);
+                Log(Name(net, id) + "'s turn skipped by the host: to the end of the line");
+                Changed(net);
+                Say(net, Name(net, id) + "'s turn was skipped.", 4f, true);
+                return;
+            }
+            if (Line.Count == 0) { Say(net, "No one is waiting to take " + Name(net, id) + "'s place.", 4f, false); return; }
+            Seat[seat] = Line[0]; Line.RemoveAt(0); Line.Add(id);
+            NetInput.SeatChanged(seat);
+            Log(Name(net, id) + " (P" + (seat + 1) + ") skipped by the host; P" + (seat + 1) + " now " + Name(net, Seat[seat]));
+            Changed(net);
+            string next = Name(net, Seat[0]) + " vs " + Name(net, Seat[1]);
+            if (Match.HostInMatch)
+            {
+                Say(net, Name(net, id) + " was skipped. Next: " + next, 3f, true);
+                Schedule("a player was skipped", 2f);
+            }
+            else Say(net, Name(net, id) + " was skipped. " + (SceneManager.GetActiveScene().name == Select.Scene ? "Now choosing: " : "Next: ") + next, 4f, true);
+        }
+
+        // The host's Skip key in a fight or on the character select: skip the seated player (not
+        // the host) who has pressed nothing for the longest time.
+        public static void SkipAfk(SteamLink net)
+        {
+            if (net.Role != NetRole.Host || !NetInput.Online(net)) return;
+            int pick = -1; float oldest = 1e30f;
+            for (int s = 0; s < 2; s++)
+            {
+                if (!Seat[s].IsValid() || Seat[s] == net.Self) continue;
+                float at = NetInput.LastPressAt(s);
+                if (at < oldest) { oldest = at; pick = s; }
+            }
+            if (pick < 0) { Say(net, "No other player is seated.", 3f, false); return; }
+            Skip(net, Seat[pick]);
+        }
+
+        // Host Picks: after a battle, back to the lobby screen for everyone.
+        static void BackToLobby(SteamLink net)
+        {
+            if (!Match.HostInMatch) return;
+            if (PauseSync.Paused) { lobbyAt = Now + 1f; return; }
+            Time.timeScale = 1f;
+            Log("host picks the next pair: back to the lobby screen");
+            SceneManager.LoadScene("TempMenu", LoadSceneMode.Single);   // Match sends MatchOver; the lobby stays
+        }
+        static float lobbyAt = -1f;
+
         // Players <-> Spectators. The host moves anyone at once; a member asks the host (Msg.Want).
         public static void Request(SteamLink net, CSteamID id, bool watch)
         {
@@ -80,7 +189,7 @@ namespace HQOnline
             if (watch && seat >= 0 && Busy)
             {
                 string no = "P" + (seat + 1) + " can move to spectators after this match.";
-                if (by == net.Self) { if (Plugin.Inst != null) Plugin.Inst.Say(no, 4f); }
+                if (by == net.Self) Say(net, no, 4f, false);
                 else net.SendOnly(by, () => PauseSync.Note(net, no));
                 return;
             }
@@ -121,7 +230,7 @@ namespace HQOnline
             if (Seat[0].IsValid() || Seat[1].IsValid() || Line.Count > 0) Log("seats cleared");
             Seat[0] = Seat[1] = CSteamID.Nil; Line.Clear();
             if (wasHost || Told) Spectators.Clear();   // a host alone keeps its own choice until someone joins
-            MySeat = -1; Told = false; switchAt = -1f;
+            MySeat = -1; Told = false; switchAt = -1f; lobbyAt = -1f;
         }
 
         // ---------- host ----------
@@ -137,6 +246,7 @@ namespace HQOnline
             wasHost = true;
             if (Now >= nextSync) { nextSync = Now + 0.25f; Sync(net); }
             if (switchAt >= 0f && Now >= switchAt) { switchAt = -1f; BackToSelect(net, switchWhy); }
+            if (lobbyAt >= 0f && Now >= lobbyAt) { lobbyAt = -1f; BackToLobby(net); }
         }
 
         static void Sync(SteamLink net)
@@ -147,7 +257,7 @@ namespace HQOnline
             dirty = false;
             net.LobbyMembers(inLobby);
             for (int i = Spectators.Count - 1; i >= 0; i--)
-                if (Spectators[i] != net.Self && !inLobby.Contains(Spectators[i])) { Spectators.RemoveAt(i); changed = true; }
+                if (Spectators[i] != net.Self && (!inLobby.Contains(Spectators[i]) || net.IsBanned(Spectators[i]))) { Spectators.RemoveAt(i); changed = true; }
             for (int s = 0; s < 2; s++)
                 if (Seat[s].IsValid() && !members.Contains(Seat[s]))
                 {
@@ -170,7 +280,7 @@ namespace HQOnline
             // A player left during a fight: the new pair starts from the character select.
             if (seatLeft && Match.HostInMatch && Seat[0].IsValid() && Seat[1].IsValid())
             {
-                Say(net, "A player left. Next: " + Name(net, Seat[0]) + " vs " + Name(net, Seat[1]), 2f);
+                Say(net, "A player left. Next: " + Name(net, Seat[0]) + " vs " + Name(net, Seat[1]), 3f, true);
                 Schedule("a player left", 2f);
             }
         }
@@ -181,6 +291,13 @@ namespace HQOnline
             if (net.Role != NetRole.Host) return;
             string winner = Name(net, Seat[winnerSeat]);
             if (Line.Count == 0) { Log(winner + " won the battle (no one waiting: the same pair goes on)"); return; }
+            if (HostPicks)
+            {
+                Log(winner + " won the battle; the host picks the next pair on the lobby screen");
+                Say(net, winner + " wins. The host picks the next fight.", NextMatchDelay, true);
+                lobbyAt = Now + NextMatchDelay;
+                return;
+            }
             int loser = 1 - winnerSeat;
             var lost = Seat[loser];
             Seat[loser] = Line[0]; Line.RemoveAt(0);
@@ -188,7 +305,7 @@ namespace HQOnline
             NetInput.SeatChanged(loser);
             Log(winner + " won the battle and stays; " + Name(net, lost) + " to the end of the line; P" + (loser + 1) + " now " + Name(net, Seat[loser]));
             Changed(net);
-            Say(net, winner + " wins and stays. Next: " + Name(net, Seat[0]) + " vs " + Name(net, Seat[1]), NextMatchDelay);
+            Say(net, winner + " wins and stays. Next: " + Name(net, Seat[0]) + " vs " + Name(net, Seat[1]), NextMatchDelay, true);
             Schedule("winner stays", NextMatchDelay);
         }
 
@@ -228,12 +345,16 @@ namespace HQOnline
         }
 
         static void Id(CSteamID id) { ulong v = id.m_SteamID; tx.U32((uint)v); tx.U32((uint)(v >> 32)); }
-        static CSteamID RId(Wire r) { ulong lo = r.RU32(), hi = r.RU32(); return new CSteamID(lo | (hi << 32)); }
+        static readonly ulong[] seatsIn = new ulong[2];
+        static readonly List<ulong> lineIn = new List<ulong>(), specIn = new List<ulong>();
 
-        static void Say(SteamLink net, string s, float seconds)
+        // big: the line goes to every member's screen too, large at the top (Hud.Banner, Msg.Banner).
+        // Otherwise only the host sees it.
+        static void Say(SteamLink net, string s, float seconds, bool big)
         {
-            if (Plugin.Inst != null) Plugin.Inst.Say(s, seconds);
-            PauseSync.Note(net, s);   // the same line on every member's screen
+            if (!big) { if (Plugin.Inst != null) Plugin.Inst.Say(s, seconds); return; }
+            Hud.Banner(s, seconds);
+            if (net.Role == NetRole.Host && NetInput.Online(net)) Hud.SendBanner(net, s, seconds);
         }
 
         // ---------- member ----------
@@ -241,12 +362,12 @@ namespace HQOnline
         {
             if (type == Msg.Want) { if (net.Role == NetRole.Host) Move(net, net.From, r.RU8() != 0, net.From); return; }
             if (net.Role != NetRole.Guest) return;
-            Seat[0] = RId(r); Seat[1] = RId(r);
-            int n = r.RU8();
+            Rules.ReadSeats(r, seatsIn, lineIn, specIn);   // the whole message first: a damaged one changes nothing
+            Seat[0] = new CSteamID(seatsIn[0]); Seat[1] = new CSteamID(seatsIn[1]);
             Line.Clear();
-            for (int i = 0; i < n; i++) Line.Add(RId(r));
+            foreach (var id in lineIn) Line.Add(new CSteamID(id));
             Spectators.Clear();
-            if (r.Left >= 1) { int k = r.RU8(); for (int i = 0; i < k; i++) Spectators.Add(RId(r)); }
+            foreach (var id in specIn) Spectators.Add(new CSteamID(id));
             int before = Told ? MySeat : -2;
             MySeat = SeatOf(net.Self);
             Told = true;
