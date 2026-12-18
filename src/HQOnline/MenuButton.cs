@@ -646,6 +646,8 @@ namespace HQOnline
             var src = panel.Find(Source) as RectTransform;
             if (!src) { gaveUp = true; Boot.Log("[menu] main menu has no '" + Source + "' button; online menu not added"); return; }
             if (!(src.GetComponent(typeof(Button)) as Button)) { gaveUp = true; Boot.Log("[menu] '" + Source + "' is not a button; online menu not added"); return; }
+            var srcLabel = src.GetComponentInChildren(typeof(Text), true) as Text;
+            if (srcLabel && srcLabel.font) Hud.UseMenuFont(srcLabel.font, srcLabel.fontStyle);   // the banner in the menus' font
 
             // One step = the distance from the source button to the next one down.
             float step = 72f;

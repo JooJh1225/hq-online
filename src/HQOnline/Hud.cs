@@ -22,6 +22,20 @@ namespace HQOnline
         // LegacySansSerif, LegacyRuntime) and the mod's own texts do not count: up to 0.13.0 the
         // banner, made before a game font was found, used LegacyRuntime and was then taken for the
         // game's font itself, so the banner kept a different font from the menus.
+        // The main menu's own button font (MenuButton.Build hands it over): the font players see in
+        // the menus. 0.13.0 test: the most-used font at start-up was BENEG__ from the splash screen,
+        // so the banner did not look like the menus. This one wins over anything FindFont found.
+        static bool fromMenu;
+        public static void UseMenuFont(Font f, FontStyle style)
+        {
+            if (!f || (fromMenu && font == f)) return;
+            font = f; fromMenu = true; menuStyle = style;
+            Boot.Log("[hud] font from the main menu: " + f.name);
+            if (text) text.font = f;
+            if (banner) { banner.font = f; banner.fontStyle = style; }
+        }
+        static FontStyle menuStyle = FontStyle.Normal;
+
         static bool Builtin(Font f) { return !f || f.name == "Arial" || f.name.StartsWith("Legacy"); }
 
         static void FindFont()
@@ -137,6 +151,7 @@ namespace HQOnline
             banner.horizontalOverflow = HorizontalWrapMode.Wrap;
             banner.verticalOverflow = VerticalWrapMode.Overflow;
             banner.font = font ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            banner.fontStyle = menuStyle;
             var outline = go.AddComponent<Outline>();
             outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
             outline.effectDistance = new Vector2(3f, -3f);
