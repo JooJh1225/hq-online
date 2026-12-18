@@ -4,9 +4,10 @@
 
 Lobby and host controls:
 - Host controls on the lobby screen. **Turns:** Winner Stays or Host Picks (after each battle
-  everyone goes back to the lobby screen and the host picks the next pair). **On select:** what
-  selecting a name does: Move (Players/Spectators), Make P1, Make P2, Skip Turn, or Remove (out of
-  the lobby, select twice to confirm; the player cannot come back into that lobby).
+  everyone goes back to the lobby screen and the host picks the next pair). Selecting a name
+  opens that player's menu: Make P1, Make P2, Move to Spectators/Players, Skip Turn, Remove from
+  Lobby (select twice to confirm; the player cannot come back into that lobby).
+- Developer keys: Add Test Player on the host's lobby screen, to try the host controls alone.
 - Skip an AFK player without restarting the lobby: Skip Turn on the lobby screen, or the host's
   **F5** in a fight or on the character select (skips the seated player who has pressed nothing
   for the longest time; `SkipTurn=` in keys.txt changes the key).

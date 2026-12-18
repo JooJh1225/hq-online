@@ -118,10 +118,13 @@ fights next, who won and whose turn was skipped.
 
 - **Turns: Winner Stays / Host Picks.** With Host Picks, after each battle everyone goes back to
   the lobby screen and the host chooses the next pair.
-- **On select:** what selecting a name does: **Move** (between Players and Spectators),
-  **Make P1**, **Make P2** (between matches), **Skip Turn** (someone waiting goes to the end of
-  the line; a seated player gives the seat to the next in line), or **Remove** (out of the lobby;
-  select the name twice to confirm; that player cannot come back into this lobby).
+- **Select a name** to open that player's menu in the left column: **Make P1**, **Make P2**
+  (between matches), **Move to Spectators / Players**, **Skip Turn** (someone waiting goes to the
+  end of the line; a seated player gives the seat to the next in line), **Remove from Lobby**
+  (select twice to confirm; that player cannot come back into this lobby) and **Back**.
+- With developer keys (an empty `HQOnline/devkeys.txt`) the host also has **Add Test Player**:
+  made-up members to try the lobby screen alone. They never press anything and cannot fight
+  (Start Match asks for real players); Remove from Lobby or Leave Lobby drops them.
 - **F5** in a fight or on the character select skips the turn of the seated player who has not
   pressed anything for the longest time, for players who went AFK (change it with `SkipTurn=` in
   `HQOnline/keys.txt`).
@@ -389,9 +392,12 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 
 - **Turns: Winner Stays / Host Picks.** Host Picks로 두면 배틀이 끝날 때마다 모두 로비 화면으로 돌아가고
   방장이 다음 대전을 고릅니다.
-- **On select:** 이름을 눌렀을 때 할 일. **Move**(Players와 Spectators 사이 이동), **Make P1**,
-  **Make P2**(경기와 경기 사이), **Skip Turn**(기다리는 사람은 줄 맨 뒤로, 앉아 있는 사람은 다음 사람에게
-  자리를 넘김), **Remove**(로비에서 내보내기, 이름을 두 번 눌러 확인, 그 로비에는 다시 못 들어옴).
+- **이름을 누르면** 왼쪽 줄이 그 사람 메뉴로 바뀝니다. **Make P1**, **Make P2**(경기와 경기 사이),
+  **Move to Spectators / Players**, **Skip Turn**(기다리는 사람은 줄 맨 뒤로, 앉아 있는 사람은 다음
+  사람에게 자리를 넘김), **Remove from Lobby**(두 번 눌러 확인, 그 로비에는 다시 못 들어옴), **Back**.
+- 개발자 키(빈 `HQOnline/devkeys.txt` 파일)가 있으면 방장에게 **Add Test Player**가 보입니다. 혼자서
+  로비 화면을 시험해 볼 수 있는 가짜 참가자예요. 아무것도 누르지 않고 대전은 못 합니다(Start Match는
+  실제 선수를 요구). Remove from Lobby나 Leave Lobby로 없앱니다.
 - 경기나 캐릭터 선택 중 **F5**를 누르면 가장 오래 아무것도 누르지 않은 선수(AFK)의 차례를 건너뜁니다
   (`HQOnline/keys.txt`의 `SkipTurn=`으로 변경).
 

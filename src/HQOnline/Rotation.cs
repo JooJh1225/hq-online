@@ -208,7 +208,7 @@ namespace HQOnline
         {
             if (!id.IsValid()) return "-";
             if (id == net.Self) return SteamFriends.GetPersonaName();
-            return SteamFriends.GetFriendPersonaName(id);
+            return net.FakeName(id) ?? SteamFriends.GetFriendPersonaName(id);
         }
 
         // "A vs B   next: C, D" for the menu, the HUD and the debug overlay.

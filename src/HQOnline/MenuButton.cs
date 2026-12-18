@@ -14,10 +14,11 @@
 //     (LobbyBrowser); selecting one joins it.
 //     Right: who is in the lobby in two lists, Players (P1, P2, then the waiting line) and
 //     Spectators, with ping and version. Anyone moves itself between the lists. The host also has
-//     "Turns:" (Winner Stays or Host Picks) and "On select:" which says what selecting a name does:
-//     Move (between the lists), Make P1, Make P2, Skip Turn, or Remove (out of the lobby; select
-//     the name twice to confirm) (Rotation, SteamLink.Kick). Back, Esc or the pad's B button
-//     closes the screen and keeps the lobby.
+//     "Turns:" (Winner Stays or Host Picks), and selecting a name turns the left column into that
+//     player's menu: Make P1, Make P2, Move to Spectators / Players, Skip Turn, Remove from Lobby
+//     (select twice to confirm) and Back (Rotation, SteamLink.Kick). With developer keys the host
+//     can add test players to try all of this alone (SteamLink.AddFake). Back, Esc or the pad's B
+//     button closes the player menu, then the screen, and keeps the lobby.
 //   - Joining a lobby from a Steam invite while in the main menu opens the lobby screen.
 //   - Coming back to the main menu after a match with a lobby open shows the lobby screen again;
 //     the host starts the next match from there.
@@ -49,13 +50,12 @@ namespace HQOnline
         static readonly Steamworks.CSteamID[] rowIds = new Steamworks.CSteamID[MemberRows];
         static readonly List<KeyValuePair<string, Steamworks.CSteamID>> rows = new List<KeyValuePair<string, Steamworks.CSteamID>>();
         static readonly List<Steamworks.CSteamID> lobbyMembers = new List<Steamworks.CSteamID>();
-        static Text mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel, directLabel, turnsLabel, actLabel;
-        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn, publicBtn, findBtn, directBtn, turnsBtn, actBtn;
+        static Text mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel, directLabel, turnsLabel, subMoveLabel, subKickLabel;
+        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn, publicBtn, findBtn, directBtn, turnsBtn, testBtn;
+        static Button subP1, subP2, subMove, subSkip, subKick, subBack;
 
-        // What selecting a name does for the host.
-        static readonly string[] Acts = { "Move", "Make P1", "Make P2", "Skip Turn", "Remove" };
-        const int ActMove = 0, ActP1 = 1, ActP2 = 2, ActSkip = 3, ActKick = 4;
-        static int act;
+        // Host: the player whose menu is in the left column (Nil = the normal buttons).
+        static Steamworks.CSteamID subject = Steamworks.CSteamID.Nil, reselect = Steamworks.CSteamID.Nil;
         static Steamworks.CSteamID kickAsked = Steamworks.CSteamID.Nil;
         static float kickAskedAt;
         static float startWaitUntil = -1f;   // Start Match pressed: waiting for the players' routes to settle
@@ -119,8 +119,10 @@ namespace HQOnline
             pendingClick = null; verifyAt = -1f; optionsPanel = null;
             gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
             for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
-            mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = turnsLabel = actLabel = null;
-            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = directBtn = turnsBtn = actBtn = null;
+            mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = turnsLabel = subMoveLabel = subKickLabel = null;
+            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = directBtn = turnsBtn = testBtn = null;
+            subP1 = subP2 = subMove = subSkip = subKick = subBack = null;
+            subject = reselect = kickAsked = Steamworks.CSteamID.Nil;
             browsing = false;
             navOrder.Clear();
         }
@@ -151,7 +153,8 @@ namespace HQOnline
             if (!n.Lobby.IsValid() && browsing) return "Select a lobby to join it. Find Lobby again to refresh.";
             if (!n.Lobby.IsValid()) return n.PublicPref ? "Create a public lobby: anyone with HQ Online " + Boot.Version + " can find and join it."
                 : "Create a lobby, then invite friends from Steam. Or find a public lobby.";
-            string hostLine = n.Role == NetRole.Host ? "\nHost: select a name to " + ActText() + "." : "";
+            if (subject.IsValid()) return "What should happen to " + Rotation.Name(n, subject) + "?\nBack (Esc / B) returns to the lobby.";
+            string hostLine = n.Role == NetRole.Host ? "\nHost: select a name for what you can do with that player." : "";
             if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid())
             {
                 string pair = Rotation.Name(n, Rotation.Seat[0]) + " vs " + Rotation.Name(n, Rotation.Seat[1]);
@@ -191,35 +194,55 @@ namespace HQOnline
         {
             var n = Net;
             bool inLobby = n.Lobby.IsValid();
-            Set(statusLabel, Status());
+            bool hosting = inLobby && n.Role == NetRole.Host;
+            if (subject.IsValid() && (!hosting || browsing || !StillHere(subject))) CloseMenu();
+            bool menu = subject.IsValid();
+            Set(statusLabel, menu ? "Player: " + Rotation.Name(n, subject) : Status());
             if (inLobby && !Plugin.DevKeys) browsing = false;
             if (browsing && !LobbyBrowser.Busy && Time.realtimeSinceStartup >= nextBrowse) Browse();
             Set(inviteLabel, inLobby ? "Invite Friend" : n.PublicPref ? "Create Public Lobby" : "Create Lobby");
             bool canSwitch = !inLobby || n.Role == NetRole.Host;
-            Show(publicBtn, canSwitch);
+            Show(inviteBtn, !menu);
+            Show(publicBtn, canSwitch && !menu);
             Set(publicLabel, (inLobby ? n.IsPublic : n.PublicPref) ? "Lobby: Public" : "Lobby: Friends Only");
-            Show(findBtn, !inLobby || Plugin.DevKeys);
+            Show(findBtn, (!inLobby || Plugin.DevKeys) && !menu);
+            Show(directBtn, !menu);
             Set(findLabel, browsing ? "Refresh List" : "Find Lobby");
             Set(directLabel, n.DirectWithFriends ? "Direct with Friends: On" : "Direct with Friends: Off");
-            Show(leaveBtn, inLobby);
-            Show(startBtn, inLobby && n.Role == NetRole.Host);
-            Show(sideBtn, inLobby);
+            Show(leaveBtn, inLobby && !menu);
+            Show(startBtn, hosting && !menu);
+            Show(sideBtn, inLobby && !menu);
             Set(sideLabel, Rotation.IsSpectator(n.Self) ? "Join Players" : "Watch Instead");
-            bool hosting = inLobby && n.Role == NetRole.Host;
-            Show(turnsBtn, hosting);
+            Show(turnsBtn, hosting && !menu);
             Set(turnsLabel, Rotation.HostPicks ? "Turns: Host Picks" : "Turns: Winner Stays");
-            Show(actBtn, hosting);
-            Set(actLabel, "On select: " + Acts[act]);
+            Show(testBtn, hosting && Plugin.DevKeys && !menu);
+            Show(backBtn, !menu);
             if (kickAsked.IsValid() && Time.realtimeSinceStartup - kickAskedAt > 4f) kickAsked = Steamworks.CSteamID.Nil;
+            // The player menu.
+            bool spect = menu && Rotation.IsSpectator(subject);
+            Show(subP1, menu && Rotation.SeatOf(subject) != 0);
+            Show(subP2, menu && Rotation.SeatOf(subject) != 1);
+            Show(subMove, menu);
+            Set(subMoveLabel, spect ? "Move to Players" : "Move to Spectators");
+            Show(subSkip, menu && !spect);
+            Show(subKick, menu && subject != n.Self);
+            Set(subKickLabel, kickAsked.IsValid() && kickAsked == subject ? "Remove: select again to confirm" : "Remove from Lobby");
+            Show(subBack, menu);
             if (browsing) Lobbies(); else Members();
             Set(hintLabel, Hint());
             if (navDirty) { Layout(); Navigate(); }
+            if (reselect.IsValid())
+            {
+                for (int i = 0; i < MemberRows; i++)
+                    if (rowIds[i] == reselect && memberBtns[i] && memberBtns[i].enabled) { Select(memberBtns[i]); break; }
+                reselect = Steamworks.CSteamID.Nil;
+            }
             var es = EventSystem.current;
             if (es)
             {
                 var sel = es.currentSelectedGameObject;
                 var sb = sel ? sel.GetComponent(typeof(Button)) as Button : null;
-                if (!sel || !sel.activeInHierarchy || !sel.transform.IsChildOf(screen.transform) || !sb || !sb.enabled) Select(browsing ? findBtn : inviteBtn);
+                if (!sel || !sel.activeInHierarchy || !sel.transform.IsChildOf(screen.transform) || !sb || !sb.enabled) Select(menu ? FirstShown() : browsing ? findBtn : inviteBtn);
             }
         }
 
@@ -246,6 +269,7 @@ namespace HQOnline
 
         static void Back()
         {
+            if (subject.IsValid()) { CloseMenu(); return; }
             if (browsing) { browsing = false; navDirty = true; return; }
             Close();
         }
@@ -411,34 +435,70 @@ namespace HQOnline
                 return;
             }
             if (n.Role != NetRole.Host || i < 0 || i >= MemberRows || !rowIds[i].IsValid()) return;
-            var id = rowIds[i];
-            switch (act)
-            {
-                case ActP1: Rotation.SetSeat(n, id, 0); break;
-                case ActP2: Rotation.SetSeat(n, id, 1); break;
-                case ActSkip: Rotation.Skip(n, id); break;
-                case ActKick:
-                    if (id == n.Self) { Say("You are the host: Leave Lobby closes it."); break; }
-                    if (kickAsked != id) { kickAsked = id; kickAskedAt = Time.realtimeSinceStartup; Say("Select " + Rotation.Name(n, id) + " again to remove them from the lobby."); break; }
-                    kickAsked = Steamworks.CSteamID.Nil;
-                    n.Kick(id);
-                    break;
-                default: Rotation.Request(n, id, !Rotation.IsSpectator(id)); break;
-            }
+            OpenMenu(rowIds[i]);
         }
 
         static void Say(string s) { if (Plugin.Inst != null) Plugin.Inst.Say(s, 4f); }
 
-        static string ActText()
+        // ---------- host: one player's menu in the left column ----------
+        static void OpenMenu(Steamworks.CSteamID id)
         {
-            switch (act)
+            if (subject != id) kickAsked = Steamworks.CSteamID.Nil;
+            subject = id; navDirty = true;
+            Refresh();
+            Select(FirstShown());
+        }
+
+        static void CloseMenu()
+        {
+            if (!subject.IsValid()) return;
+            reselect = subject;
+            subject = Steamworks.CSteamID.Nil; kickAsked = Steamworks.CSteamID.Nil; navDirty = true;
+        }
+
+        static readonly List<Steamworks.CSteamID> hereTmp = new List<Steamworks.CSteamID>();
+        static bool StillHere(Steamworks.CSteamID id)
+        {
+            var n = Net;
+            if (id == n.Self) return true;
+            if (n.IsBanned(id)) return false;
+            n.LobbyMembers(hereTmp);
+            return hereTmp.Contains(id);
+        }
+
+        static Button FirstShown()
+        {
+            foreach (var b in navOrder) if (b && b.gameObject.activeSelf) return b;
+            return null;
+        }
+
+        // What the player menu's buttons do; each returns to the lobby list on that player's name.
+        static void SubAct(int what)
+        {
+            var n = Net;
+            var id = subject;
+            if (n.Role != NetRole.Host || !id.IsValid()) { CloseMenu(); return; }
+            switch (what)
             {
-                case ActP1: return "make it P1 (left)";
-                case ActP2: return "make it P2 (right)";
-                case ActSkip: return "skip its turn";
-                case ActKick: return "remove it from the lobby (twice to confirm)";
-                default: return "move it between Players and Spectators";
+                case 0: Rotation.SetSeat(n, id, 0); break;
+                case 1: Rotation.SetSeat(n, id, 1); break;
+                case 2: Rotation.Request(n, id, !Rotation.IsSpectator(id)); break;
+                case 3: Rotation.Skip(n, id); break;
+                case 4:
+                    if (id == n.Self) { Say("You are the host: Leave Lobby closes it."); return; }
+                    if (kickAsked != id) { kickAsked = id; kickAskedAt = Time.realtimeSinceStartup; return; }
+                    kickAsked = Steamworks.CSteamID.Nil;
+                    n.Kick(id);
+                    reselect = Steamworks.CSteamID.Nil;
+                    subject = Steamworks.CSteamID.Nil; navDirty = true;
+                    return;
             }
+            CloseMenu();
+        }
+
+        static void AddTest()
+        {
+            if (!Net.AddFake()) Say(Net.Lobby.IsValid() ? "The lobby is full." : "Create a lobby first.");
         }
 
         static string Who(Steamworks.CSteamID id)
@@ -447,6 +507,7 @@ namespace HQOnline
             string s = Rotation.Name(n, id);
             if (id == n.LobbyOwner) s += " (host)";
             if (id == n.Self) { s += " (you)"; return s; }
+            if (n.IsFake(id)) return s + "  test";
             if (n.IsBanned(id)) return s + "  removed";
             int proto = n.ProtoOf(id);
             if (proto == 0) s += "  connecting";
@@ -466,6 +527,7 @@ namespace HQOnline
             if (Match.Linked || Match.HostInMatch) return;
             if (!NetInput.Online(n)) { if (Plugin.Inst != null) Plugin.Inst.Say("Invite a friend first: the match starts once someone is connected.", 4f); return; }
             if (!Rotation.Seat[0].IsValid() || !Rotation.Seat[1].IsValid()) { if (Plugin.Inst != null) Plugin.Inst.Say("Two players are needed: move someone from Spectators to Players.", 4f); return; }
+            if (n.IsFake(Rotation.Seat[0]) || n.IsFake(Rotation.Seat[1])) { Say("Test players cannot fight: make real players P1 and P2."); return; }
             Boot.Log("[menu] start match pressed: " + Rotation.Text(n));
             startWaitUntil = Time.realtimeSinceStartup + SettleLimit;
             StartWhenSettled();
@@ -594,11 +656,20 @@ namespace HQOnline
             directLabel = Copy(src, t, "Button Direct", left - down * 5f, 1f, "Direct with Friends: On", () => Net.DirectWithFriends = !Net.DirectWithFriends, out directBtn);
             Copy(src, t, "Button Start", left - down * 5f, 1f, "Start Match", StartMatch, out startBtn);
             turnsLabel = Copy(src, t, "Button Turns", left - down * 5f, 1f, "Turns: Winner Stays", () => Rotation.HostPicks = !Rotation.HostPicks, out turnsBtn);
-            actLabel = Copy(src, t, "Button Act", left - down * 5f, 1f, "On select: Move", () => { act = (act + 1) % Acts.Length; kickAsked = Steamworks.CSteamID.Nil; }, out actBtn);
+            Copy(src, t, "Button Test", left - down * 5f, 1f, "Add Test Player", AddTest, out testBtn);
             sideLabel = Copy(src, t, "Button Side", left - down * 6f, 1f, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);
             Copy(src, t, "Button Leave", left - down * 7f, 1f, "Leave Lobby", () => Net.Leave(), out leaveBtn);
             Copy(src, t, "Button Back", left - down * 8f, 1f, "Back", Back, out backBtn);
-            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(publicBtn); navOrder.Add(findBtn); navOrder.Add(directBtn); navOrder.Add(startBtn); navOrder.Add(turnsBtn); navOrder.Add(actBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
+            // The player menu (host), in the same column; Layout places whichever buttons are shown.
+            Copy(src, t, "Button Sub P1", left - down * 2f, 1f, "Make P1 (left)", () => SubAct(0), out subP1);
+            Copy(src, t, "Button Sub P2", left - down * 2f, 1f, "Make P2 (right)", () => SubAct(1), out subP2);
+            subMoveLabel = Copy(src, t, "Button Sub Move", left - down * 2f, 1f, "Move to Spectators", () => SubAct(2), out subMove);
+            Copy(src, t, "Button Sub Skip", left - down * 2f, 1f, "Skip Turn", () => SubAct(3), out subSkip);
+            subKickLabel = Copy(src, t, "Button Sub Kick", left - down * 2f, 1f, "Remove from Lobby", () => SubAct(4), out subKick);
+            Copy(src, t, "Button Sub Back", left - down * 2f, 1f, "Back", () => CloseMenu(), out subBack);
+            foreach (var sb in new[] { subP1, subP2, subMove, subSkip, subKick, subBack }) if (sb) sb.gameObject.SetActive(false);
+            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(publicBtn); navOrder.Add(findBtn); navOrder.Add(directBtn); navOrder.Add(startBtn); navOrder.Add(turnsBtn); navOrder.Add(testBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
+            navOrder.Add(subP1); navOrder.Add(subP2); navOrder.Add(subMove); navOrder.Add(subSkip); navOrder.Add(subKick); navOrder.Add(subBack);
             leftTop = left; stepDown = down;
 
             countLabel = Copy(src, t, "Lobby", right, 1f, "Lobby", null, out b);

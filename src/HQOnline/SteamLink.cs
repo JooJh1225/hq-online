@@ -79,6 +79,31 @@ namespace HQOnline
             if (Role != NetRole.Host) return;
             if (Peer.IsValid() && PeerProto == Msg.Proto) into.Add(Peer);
             foreach (var w in watchers) if (w.Proto == Msg.Proto) into.Add(w.Id);
+            into.AddRange(fakes);
+        }
+
+        // ---------- test players (developer keys, host only) ----------
+        // Made-up members so the host can try the lobby screen alone: they are in the lobby lists,
+        // the waiting line and the seats like anyone else, but nothing is ever sent to them (all
+        // sends go to Peer and the watchers) and they never press anything. Steam does not know
+        // them; their ids are far outside real account numbers. Leave Lobby or Remove drops them.
+        readonly System.Collections.Generic.List<CSteamID> fakes = new System.Collections.Generic.List<CSteamID>();
+        uint nextFake = 1;
+        public int FakeCount { get { return fakes.Count; } }
+        public bool IsFake(CSteamID id) { return fakes.Contains(id); }
+        public string FakeName(CSteamID id)
+        {
+            if (!fakes.Contains(id)) return null;
+            return "Test Player " + (id.GetAccountID().m_AccountID - 0xFFFF0000u);
+        }
+        public bool AddFake()
+        {
+            if (Role != NetRole.Host || !Lobby.IsValid()) return false;
+            if (SteamMatchmaking.GetNumLobbyMembers(Lobby) + fakes.Count >= MaxMembers) return false;
+            var id = new CSteamID(new AccountID_t(0xFFFF0000u + nextFake++), EUniverse.k_EUniversePublic, EAccountType.k_EAccountTypeIndividual);
+            fakes.Add(id);
+            Log("test player added: " + FakeName(id));
+            return true;
         }
         public int MemberCount { get { return (Peer.IsValid() ? 1 : 0) + watchers.Count; } }
 
@@ -86,6 +111,7 @@ namespace HQOnline
         // session with them (a guest only talks to the host).
         public int ProtoOf(CSteamID id)
         {
+            if (fakes.Contains(id)) return Msg.Proto;
             if (id == Peer) return PeerProto;
             var w = FindWatcher(id);
             return w != null ? w.Proto : -1;
@@ -95,6 +121,7 @@ namespace HQOnline
         readonly System.Collections.Generic.Dictionary<ulong, System.Collections.Generic.KeyValuePair<float, int>> pings = new System.Collections.Generic.Dictionary<ulong, System.Collections.Generic.KeyValuePair<float, int>>();
         public int PingTo(CSteamID id)
         {
+            if (fakes.Contains(id)) return 0;
             if (!Ready || !statsOk || ProtoOf(id) < 0) return -1;
             if (id == Peer && SteamPing >= 0) return SteamPing;
             float now = Time.realtimeSinceStartup;
@@ -164,6 +191,7 @@ namespace HQOnline
 
         public void Kick(CSteamID id)
         {
+            if (fakes.Remove(id)) { Log("test player removed"); return; }
             if (Role != NetRole.Host || !Lobby.IsValid() || !id.IsValid() || id == self || IsBanned(id)) return;
             banned.Add(id.m_SteamID);
             string name = SteamFriends.GetFriendPersonaName(id);
@@ -350,6 +378,7 @@ namespace HQOnline
             if (!Lobby.IsValid()) return;
             int n = SteamMatchmaking.GetNumLobbyMembers(Lobby);
             for (int i = 0; i < n; i++) { var m = SteamMatchmaking.GetLobbyMemberByIndex(Lobby, i); if (m.IsValid()) into.Add(m); }
+            into.AddRange(fakes);
         }
         public CSteamID LobbyOwner { get { return Lobby.IsValid() ? SteamMatchmaking.GetLobbyOwner(Lobby) : CSteamID.Nil; } }
 
@@ -391,7 +420,7 @@ namespace HQOnline
             sessions.Clear(); routes.Clear(); SetIce(IceOff);
             if (Lobby.IsValid()) { SteamMatchmaking.LeaveLobby(Lobby); Log("left lobby " + Lobby); }
             Lobby = CSteamID.Nil; Peer = CSteamID.Nil; PeerName = ""; PeerProto = 0; joinHost = CSteamID.Nil;
-            IsPublic = false; published.Clear(); banned.Clear(); closeLater.Clear(); closeAt = -1f;
+            IsPublic = false; published.Clear(); banned.Clear(); closeLater.Clear(); closeAt = -1f; fakes.Clear();
             Role = NetRole.None; RttMs = -1f; LastHeard = -1f; SteamPing = -1; route = "";
             if (Ready) Status = "ready";
         }

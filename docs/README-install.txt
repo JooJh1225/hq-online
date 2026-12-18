@@ -16,7 +16,7 @@ Everyone needs a 0.13.x version of the mod. Invites need Steam friends; public l
 Host: Online Versus (lobby screen) > Create Lobby > Invite Friend. Friend: accept the Steam invite. Host: Start Match.
 More friends can join the lobby (up to 8): two play, the rest wait in line and watch; winner stays
 (or Turns: Host Picks). The first player to press a button on the character select plays left (P1).
-Host, lobby screen "On select:": Move, Make P1/P2, Skip Turn, Remove. F5 (host) skips an AFK player.
+Host, lobby screen: select a name for Make P1/P2, Move, Skip Turn, Remove. F5 (host) skips an AFK player.
 Keys: F5 host skip AFK turn (SkipTurn= in HQOnline\keys.txt), F6 flip sidestep direction, F11 debug overlay (change with Overlay= in HQOnline\keys.txt), Home (friend) render-time pose off/on.
 Uninstall: delete winhttp.dll, doorstop_config.ini, .doorstop_version and the HQOnline folder.
 Direct with Friends (lobby screen, on by default): Steam friends in a friends-only lobby may
@@ -32,7 +32,7 @@ winhttp.dll is UnityDoorstop 4.6.0 (NeighTools, LGPL-2.1) https://github.com/Nei
 방장: Online Versus(로비 화면) > Create Lobby > Invite Friend. 손님: Steam 초대 수락. 방장: Start Match.
 친구를 더 초대할 수 있습니다(최대 8명): 두 명이 대전하고 나머지는 줄 서서 관전, 이긴 사람이 남습니다
 (또는 Turns: Host Picks). 캐릭터 선택에서 먼저 버튼을 누른 사람이 왼쪽(P1)입니다.
-방장은 로비 화면 "On select:"로 Move, Make P1/P2, Skip Turn, Remove를 고릅니다. F5(방장)는 AFK 선수 건너뛰기.
+방장은 로비 화면에서 이름을 눌러 Make P1/P2, Move, Skip Turn, Remove를 고릅니다. F5(방장)는 AFK 선수 건너뛰기.
 키: F5 방장 AFK 차례 건너뛰기(HQOnline\keys.txt의 SkipTurn=), F6 옆걸음 방향 뒤집기, F11 디버그 화면(HQOnline\keys.txt의 Overlay=로 변경), Home(손님) 렌더 직전 자세 끄기/켜기.
 지우기: winhttp.dll, doorstop_config.ini, .doorstop_version, HQOnline 폴더를 지웁니다.
 Direct with Friends(로비 화면, 기본 켜짐): 친구 전용 로비의 Steam 친구끼리는 직접 연결(P2P, IP 주소 공유)할
