@@ -1,4 +1,4 @@
-// The debugging overlay (F7): everything needed to see where an online session is stuck, on screen,
+// The debugging overlay (F11 by default, see Keys.OverlayKey): everything needed to see where an online session is stuck, on screen,
 // without opening the log. Rebuilt five times a second.
 using System.Text;
 using HutongGames.PlayMaker;

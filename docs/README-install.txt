@@ -15,7 +15,7 @@ Quart > Manage > Browse local files), next to "Hellish Quart.exe". Start the gam
 Everyone needs a 0.12.x version of the mod. Invites need Steam friends; public lobbies (Find Lobby) do not.
 Host: Online Versus (lobby screen) > Create Lobby > Invite Friend. Friend: accept the Steam invite. Host: Start Match.
 More friends can join the lobby (up to 8): two play, the rest wait in line and watch; winner stays.
-Keys: F6 flip sidestep direction, F7 debug overlay, Home (friend) render-time pose off/on.
+Keys: F6 flip sidestep direction, F11 debug overlay (change with Overlay= in HQOnline\keys.txt), Home (friend) render-time pose off/on.
 Uninstall: delete winhttp.dll, doorstop_config.ini, .doorstop_version and the HQOnline folder.
 Direct with Friends (lobby screen, on by default): Steam friends in a friends-only lobby may
 connect directly (P2P, shares IP addresses); strangers and public lobbies always use the Steam relay.
@@ -29,7 +29,7 @@ winhttp.dll is UnityDoorstop 4.6.0 (NeighTools, LGPL-2.1) https://github.com/Nei
 모두 0.12.x 버전의 모드가 필요합니다. 초대는 Steam 친구끼리만 되고, 공개 로비(Find Lobby)는 친구가 아니어도 됩니다.
 방장: Online Versus(로비 화면) > Create Lobby > Invite Friend. 손님: Steam 초대 수락. 방장: Start Match.
 친구를 더 초대할 수 있습니다(최대 8명): 두 명이 대전하고 나머지는 줄 서서 관전, 이긴 사람이 남습니다.
-키: F6 옆걸음 방향 뒤집기, F7 디버그 화면, Home(손님) 렌더 직전 자세 끄기/켜기.
+키: F6 옆걸음 방향 뒤집기, F11 디버그 화면(HQOnline\keys.txt의 Overlay=로 변경), Home(손님) 렌더 직전 자세 끄기/켜기.
 지우기: winhttp.dll, doorstop_config.ini, .doorstop_version, HQOnline 폴더를 지웁니다.
 Direct with Friends(로비 화면, 기본 켜짐): 친구 전용 로비의 Steam 친구끼리는 직접 연결(P2P, IP 주소 공유)할
 수 있습니다. 모르는 사람이나 공개 로비는 항상 Steam 릴레이를 씁니다.

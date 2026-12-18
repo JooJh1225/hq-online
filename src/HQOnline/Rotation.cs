@@ -102,7 +102,7 @@ namespace HQOnline
             return SteamFriends.GetFriendPersonaName(id);
         }
 
-        // "A vs B   next: C, D" for the menu, the HUD and F7.
+        // "A vs B   next: C, D" for the menu, the HUD and the debug overlay.
         public static string Text(SteamLink net)
         {
             if (!Seat[0].IsValid() && !Seat[1].IsValid()) return "";

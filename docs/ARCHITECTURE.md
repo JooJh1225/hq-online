@@ -86,7 +86,7 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | File | What it does |
 |---|---|
 | `Loader.cs` | Doorstop entry point, start-up, the log |
-| `Plugin.cs` | The MonoBehaviour: update order, F7 overlay, developer inspector (F8/F9/F10) |
+| `Plugin.cs` | The MonoBehaviour: update order, debug overlay (F11, keys.txt Overlay=), developer inspector (F8/F9/F10) |
 | `SteamLink.cs` | Lobby, invites, sessions, sending and receiving, connection stats |
 | `NetInput.cs` | Guest: reads and sends its controller. Host: holds it as P2's feed. Input delay measurement |
 | `InputSwap.cs` | Replaces the fighters' Rewired PlayMaker actions so a player can be fed from the network |
@@ -98,7 +98,7 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | `PauseSync.cs` | One pause for both games |
 | `MenuButton.cs` | The Online Versus button and the lobby screen (a panel laid over the game's main menu) |
 | `Hud.cs` | FPS / ping / loss / input delay in the fight, in the game's font |
-| `Overlay.cs` | Text of the F7 debug overlay |
+| `Overlay.cs` | Text of the debug overlay (F11) |
 | `FramePerf.cs` | Frame timing and long-frame logging |
 | `Keys.cs` | Optional own key bindings for online fights |
 

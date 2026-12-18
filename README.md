@@ -114,14 +114,14 @@ Spectators and **Join Players** puts you back at the end of the line. The host c
 any name to move that person to the other list. Someone in P1 or P2 can move only between
 matches, not during the character select or a fight. Start Match needs two players.
 
-The pair and the line are also shown with F7.
+The pair and the line are also shown in the debug overlay (F11).
 
 ### Keys
 
 | Key | What it does |
 |---|---|
 | F6 | Friend: flip the sidestep (up/down) direction if it feels reversed |
-| F7 | Debug overlay (connection, input, recent log) |
+| F11 | Debug overlay (connection, input, recent log). Change it with `Overlay=` in `HQOnline/keys.txt`; it was F7 before 0.12.5, which clashed with the game's camera mode |
 | Home | Friend: turn render-time pose smoothing off/on (on by default) |
 
 The fight uses each player's own controls from Options > Rebind Controls.
@@ -146,7 +146,7 @@ The text turns orange below 50 FPS, above 120 ms ping or at 3% loss.
 | *Version mismatch* or *other version* | Everyone installs a 0.12.x release (best: the latest). |
 | The invite never arrives | Check that the Steam overlay is on for Hellish Quart and that you are Steam friends. The friend can also right-click the host > Join Game. |
 | Antivirus removed `winhttp.dll` | Restore it or add an exception; without it the mod does not load. |
-| Stutter or long delay | Press F7 and check ping and loss. A wired connection helps most. |
+| Stutter or long delay | Press F11 and check ping and loss. A wired connection helps most. |
 | The friend's game freezes after switching Direct with Friends | Fixed in 0.12.3: both players update. With an older version, switch it before creating the lobby. |
 
 ## Other mods
@@ -185,7 +185,7 @@ the game folder.
 ## Reporting a problem
 
 Open an issue with `HQOnline\hq-online.log` from the game folder attached (close the game first).
-A screenshot with F7 on helps too.
+A screenshot with the F11 overlay on helps too.
 
 ## Building from source
 
@@ -328,14 +328,14 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 옮길 수도 있습니다. P1이나 P2에 앉은 사람은 경기와 경기 사이에만 옮길 수 있습니다(캐릭터 선택이나
 경기 중에는 안 됨). Start Match는 대전 쪽에 두 명이 있어야 됩니다.
 
-대전 상대와 줄은 F7에서도 볼 수 있습니다.
+대전 상대와 줄은 디버그 화면(F11)에서도 볼 수 있습니다.
 
 ### 키
 
 | 키 | 기능 |
 |---|---|
 | F6 | 친구: 옆걸음(위/아래) 방향이 반대로 느껴질 때 뒤집기 |
-| F7 | 디버그 화면(연결 상태, 입력, 최근 기록) |
+| F11 | 디버그 화면(연결 상태, 입력, 최근 기록). `HQOnline/keys.txt`의 `Overlay=`로 바꿀 수 있습니다. 0.12.5 전에는 F7이었는데 게임의 카메라 모드 키와 겹쳤습니다 |
 | Home | 친구: 렌더 직전 자세 반영 끄기/켜기 (기본 켜짐) |
 
 조작은 각자 게임의 Options > Rebind Controls 설정을 그대로 씁니다.
@@ -359,7 +359,7 @@ FPS 50 미만, 핑 120ms 초과, 손실 3% 이상이면 주황색으로 바뀝�
 | *Version mismatch* 또는 *other version* | 모두 0.12.x 릴리스를 설치합니다(가능하면 최신). |
 | 초대가 안 옴 | 게임의 Steam 오버레이가 켜져 있는지, Steam 친구인지 확인합니다. 친구 목록에서 방장 우클릭 > 게임 참가도 됩니다. |
 | 백신이 `winhttp.dll`을 지움 | 복원하거나 예외로 등록합니다. 없으면 모드가 불러와지지 않습니다. |
-| 끊김, 큰 지연 | F7로 핑과 손실을 확인합니다. 유선 연결이 가장 효과적입니다. |
+| 끊김, 큰 지연 | F11로 핑과 손실을 확인합니다. 유선 연결이 가장 효과적입니다. |
 | Direct with Friends를 바꾼 뒤 친구 게임이 멈춤 | 0.12.3에서 고쳤습니다. 두 사람 모두 업데이트합니다. 이전 버전이면 로비를 만들기 전에 바꿔 두세요. |
 
 ### 다른 모드와 같이 쓰기

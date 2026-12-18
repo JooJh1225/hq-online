@@ -1,4 +1,4 @@
-// HQ Online. F7 online panel (Steam lobby, invite, ping). Online, the guest's controller plays
+// HQ Online. Debug/online panel (F11 by default, keys.txt Overlay=) (Steam lobby, invite, ping). Online, the guest's controller plays
 // P2 on the host (NetInput). F10 P2 test drive: P2 is driven by a scripted input feed through
 // InputSwap, to prove remote input can steer a fighter on one PC.
 // Milestone 1 live inspector:
@@ -106,7 +106,7 @@ namespace HQOnline
             SafeRun(() => Select.Update(Net), "character select");
             SafeRun(() => PauseSync.Update(Net), "pause");
             AutoCapUpdate();
-            if (Input.GetKeyDown(KeyCode.F7)) TogglePanel();
+            if (Keys.OverlayKey != KeyCode.None && Keys.Capture < 0 && Input.GetKeyDown(Keys.OverlayKey)) TogglePanel();
             if (Input.GetKeyDown(KeyCode.F6) && Net.Role == NetRole.Guest) NetInput.ToggleSideways();
             if (Input.GetKeyDown(KeyCode.Home) && Net.Role == NetRole.Guest) Match.ToggleRenderPose();
             if (DevKeys && Input.GetKeyDown(KeyCode.F10)) SafeRun(ToggleDrive, "P2 test drive");
@@ -161,12 +161,12 @@ namespace HQOnline
         {
             if (box == null) { box = new GUIStyle(GUI.skin.box) { alignment = TextAnchor.UpperLeft, fontSize = 13 }; box.normal.textColor = Color.white; }
             // The game's own menu has the online menu now (MenuButton). This overlay is for
-            // tracking down problems: F7 shows it; messages show for a few seconds on their own.
+            // tracking down problems: the overlay key (F11 by default) shows it; messages show for a few seconds on their own.
             bool msg = Time.realtimeSinceStartup < toastUntil;
             if (!panel && !msg && !Recording) return;
             var line = "HQ Online " + Boot.Version + " (unofficial mod)  " + Net.Status + PingText()
                 + Match.Line(Net)
-                + "  F7 hide" + (DevKeys ? "  F10 P2 test" + (drive >= 0f ? " ON" : "") + "  F8 dump  F9 rec " + (Recording ? "ON (" + rec.Count + ")" : "off") : "");
+                + "  " + Keys.OverlayName + " hide" + (DevKeys ? "  F10 P2 test" + (drive >= 0f ? " ON" : "") + "  F8 dump  F9 rec " + (Recording ? "ON (" + rec.Count + ")" : "off") : "");
             if (msg) line += "\n" + toast;
             GUI.Box(new Rect(8, Top, 1100, msg ? 44 : 24), new GUIContent(line), box);
             if (panel)

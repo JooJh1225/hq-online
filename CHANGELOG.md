@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.12.5
+
+- The debug overlay (connection, lobby, recent log) moved from F7 to F11. F7 is also the game's
+  own camera/replay mode key, so leaving camera mode popped the overlay up. The key can be
+  changed with `Overlay=` in `HQOnline/keys.txt` (any Unity key name, e.g. `Overlay=F12`, or
+  `Overlay=None` to turn it off); the line is added the first time 0.12.5 starts.
+
+Network version: 12 (unchanged). Plays with 0.12.0 to 0.12.4.
+
 ## 0.12.4
 
 - Lobby screen: the two-line hint at the bottom was cut off for the host (eight buttons since

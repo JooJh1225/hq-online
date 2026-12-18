@@ -1,4 +1,6 @@
-// Own keys for online fights (F7 panel > Keys). Saved in <game>/HQOnline/keys.txt.
+// Own keys for online fights, and the key for the debug overlay. Saved in <game>/HQOnline/keys.txt.
+// Overlay=F11 there picks the overlay key (any Unity KeyCode name; None turns it off). It was F7
+// before 0.12.5, which is also the game's own camera/replay key.
 //
 // When switched on, these keys are added to what the player's Rewired controllers give
 // (InputSample.Sample), and while a fight is linked the game's own keyboard bindings for the
@@ -19,6 +21,8 @@ namespace HQOnline
         public static readonly string[] Labels = { "Forward (to opponent)", "Back", "Sidestep up", "Sidestep down", "Attack 1", "Attack 2", "Attack 3", "Attack 4", "Bind" };
         public static readonly KeyCode[] Key = new KeyCode[Count];
         public static bool Enabled;
+        public static KeyCode OverlayKey = KeyCode.F11;   // shows/hides the debug overlay (Plugin)
+        public static string OverlayName { get { return OverlayKey == KeyCode.None ? "no key" : OverlayKey.ToString(); } }
         public static string Pick = "";   // the character to play as a guest ("" = the host chooses), see Match
 
         const float DoubleTime = 0.3f;
@@ -29,19 +33,31 @@ namespace HQOnline
         {
             try
             {
-                if (!File.Exists(FilePath)) return;
-                foreach (var raw in File.ReadAllLines(FilePath))
+                bool hasOverlay = false;
+                if (File.Exists(FilePath))
                 {
-                    int eq = raw.IndexOf('=');
-                    if (eq <= 0) continue;
-                    string k = raw.Substring(0, eq).Trim(), v = raw.Substring(eq + 1).Trim();
-                    if (k == "Enabled") continue;   // own keys are not offered any more: the game's bindings are used
-                    if (k == "Pick") { Pick = Match.ValidPick(v) ? v : ""; continue; }
-                    int i = Array.IndexOf(Names, k);
-                    if (i < 0) continue;
-                    try { Key[i] = (KeyCode)Enum.Parse(typeof(KeyCode), v); } catch { Key[i] = KeyCode.None; }
+                    foreach (var raw in File.ReadAllLines(FilePath))
+                    {
+                        int eq = raw.IndexOf('=');
+                        if (eq <= 0) continue;
+                        string k = raw.Substring(0, eq).Trim(), v = raw.Substring(eq + 1).Trim();
+                        if (k == "Enabled") continue;   // own keys are not offered any more: the game's bindings are used
+                        if (k == "Pick") { Pick = Match.ValidPick(v) ? v : ""; continue; }
+                        if (k == "Overlay")
+                        {
+                            hasOverlay = true;
+                            try { OverlayKey = (KeyCode)Enum.Parse(typeof(KeyCode), v, true); }
+                            catch { Boot.Log("[keys] Overlay=" + v + " is not a key name, using " + OverlayKey); }
+                            continue;
+                        }
+                        int i = Array.IndexOf(Names, k);
+                        if (i < 0) continue;
+                        try { Key[i] = (KeyCode)Enum.Parse(typeof(KeyCode), v); } catch { Key[i] = KeyCode.None; }
+                    }
                 }
-                Boot.Log("[keys] loaded, own keys " + (Enabled ? "on" : "off") + ": " + Summary());
+                // Write the Overlay line once so players can find and change it.
+                if (!hasOverlay) Save();
+                Boot.Log("[keys] loaded, overlay key " + OverlayName + ", own keys " + (Enabled ? "on" : "off") + ": " + Summary());
             }
             catch (Exception e) { Boot.Log("[keys] load failed: " + e.Message); }
         }
@@ -50,7 +66,7 @@ namespace HQOnline
         {
             try
             {
-                var lines = new List<string> { "Enabled=" + (Enabled ? "1" : "0"), "Pick=" + Pick };
+                var lines = new List<string> { "Enabled=" + (Enabled ? "1" : "0"), "Pick=" + Pick, "Overlay=" + OverlayKey };
                 for (int i = 0; i < Count; i++) lines.Add(Names[i] + "=" + Key[i]);
                 File.WriteAllLines(FilePath, lines.ToArray());
                 Boot.Log("[keys] saved, own keys " + (Enabled ? "on" : "off") + ": " + Summary());
