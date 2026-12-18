@@ -12,7 +12,7 @@ CSC="$SDK/Roslyn/bincore/csc.dll"
 
 refs=()
 for d in mscorlib System System.Core UnityEngine UnityEngine.CoreModule UnityEngine.PhysicsModule UnityEngine.IMGUIModule \
-         UnityEngine.InputLegacyModule UnityEngine.UI UnityEngine.UIModule UnityEngine.AnimationModule UnityEngine.TextRenderingModule \
+         UnityEngine.InputLegacyModule UnityEngine.UI UnityEngine.UIModule UnityEngine.AnimationModule UnityEngine.AudioModule UnityEngine.TextRenderingModule \
          PlayMaker Rewired_Core Assembly-CSharp-firstpass Assembly-CSharp com.rlabrecque.steamworks.net; do
   refs+=("-r:$M/$d.dll")
 done

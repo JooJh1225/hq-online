@@ -101,6 +101,7 @@ characters) is on the allow-list in `Rules.cs`; `tests/fuzz` fuzzes both.
 | `Match.cs` | Match setup, scene loads, snapshots, the guest's playback, start barrier, score sync |
 | `FsmRemote.cs` | Mirrors FSM states from host to guest (hit detectors, select cursors) |
 | `Select.cs` | One character select screen for both players |
+| `SelectSound.cs` | Guest: plays a select cursor sound itself when the game's own source stays silent |
 | `Rotation.cs` | Seats, waiting line, spectators, winner stays or host picks, skip turn, sides |
 | `Picker.cs` | Older mode: each player picks on their own select screen |
 | `PauseSync.cs` | One pause for both games |

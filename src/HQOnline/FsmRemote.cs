@@ -169,6 +169,7 @@ namespace HQOnline
         {
             BuildSelect(p1, p2);
             hosting = false;
+            SelectSound.Reset(); SelectSound.Note();
         }
 
         public static void OnSelectMessage(Wire r)
@@ -497,6 +498,7 @@ namespace HQOnline
 
             if (idx < 0 || idx >= r.states.Length || !r.pf.enabled || !r.pf.gameObject.activeInHierarchy) { Dropped++; return; }
             r.fsm.SetState(r.states[idx].Name);
+            if (selectMode && !hosting) SelectSound.AfterEnter(r.fsm, r.states[idx], r.label);
             r.entries++; Applied++;
         }
 
@@ -534,7 +536,8 @@ namespace HQOnline
             int ready = 0;
             foreach (var r in remotes) if (r.ready) ready++;
             return hosting ? "hit events sent " + Sent + " (" + ready + "/" + remotes.Count + " detectors live)"
-                           : "hit events applied " + Applied + ", dropped " + Dropped + ", waiting " + queue.Count + " (" + ready + "/" + remotes.Count + " detectors following)";
+                           : "hit events applied " + Applied + ", dropped " + Dropped + ", waiting " + queue.Count + " (" + ready + "/" + remotes.Count + " detectors following)"
+                             + (selectMode ? ", cursor sounds " + SelectSound.Played + " + " + SelectSound.Helped + " by the mod" : "");
         }
     }
 }

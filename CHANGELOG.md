@@ -22,6 +22,8 @@ Fixes:
 - Character select for the friend: it no longer waits for the friend to press a button before
   following the host, and that press can no longer pick a character on the friend's own screen
   (the "doubled selection"). A game that opens the select late gets where both cursors are now.
+- Character select for the friend: cursor sounds. When the game's own sound source for a cursor
+  does not play, the mod plays the same clip itself; the log notes why (`[select sound]`).
 
 Security:
 - No unsafe code: the message reader (`Wire.cs`) uses no pointers; build.sh no longer passes
