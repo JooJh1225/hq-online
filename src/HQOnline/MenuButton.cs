@@ -198,14 +198,14 @@ namespace HQOnline
             if (subject.IsValid() && (!hosting || browsing || !StillHere(subject))) CloseMenu();
             bool menu = subject.IsValid();
             Set(statusLabel, menu ? "Player: " + Rotation.Name(n, subject) : Status());
-            if (inLobby) browsing = false;
+            if (inLobby && !Plugin.DevKeys) browsing = false;
             if (browsing && !LobbyBrowser.Busy && Time.realtimeSinceStartup >= nextBrowse) Browse();
             Set(inviteLabel, inLobby ? "Invite Friend" : n.PublicPref ? "Create Public Lobby" : "Create Lobby");
             bool canSwitch = !inLobby || n.Role == NetRole.Host;
             Show(inviteBtn, !menu);
             Show(publicBtn, canSwitch && !menu);
             Set(publicLabel, (inLobby ? n.IsPublic : n.PublicPref) ? "Lobby: Public" : "Lobby: Friends Only");
-            Show(findBtn, !inLobby && !menu);
+            Show(findBtn, (!inLobby || Plugin.DevKeys) && !menu);
             Show(directBtn, !menu);
             Set(findLabel, browsing ? "Refresh List" : "Find Lobby");
             Set(directLabel, n.DirectWithFriends ? "Direct with Friends: On" : "Direct with Friends: Off");
@@ -277,7 +277,7 @@ namespace HQOnline
         // Find Lobby: (re)ask Steam for the open lobbies; the list shows on the right.
         static void Browse()
         {
-            if (Net.Lobby.IsValid()) return;
+            if (Net.Lobby.IsValid() && !Plugin.DevKeys) return;
             browsing = true; navDirty = true;
             nextBrowse = Time.realtimeSinceStartup + 15f;   // and again every 15 s while the list is up
             LobbyBrowser.Refresh(Net);
