@@ -29,12 +29,11 @@ namespace HQOnline
         public static void UseMenuFont(Font f, FontStyle style)
         {
             if (!f || (fromMenu && font == f)) return;
-            font = f; fromMenu = true; menuStyle = style;
+            font = f; fromMenu = true;
             Boot.Log("[hud] font from the main menu: " + f.name);
             if (text) text.font = f;
-            if (banner) { banner.font = f; banner.fontStyle = style; }
+            if (banner) banner.font = f;
         }
-        static FontStyle menuStyle = FontStyle.Normal;
 
         static bool Builtin(Font f) { return !f || f.name == "Arial" || f.name.StartsWith("Legacy"); }
 
@@ -144,17 +143,17 @@ namespace HQOnline
             rt.sizeDelta = new Vector2(1700f, 140f);
             banner = go.AddComponent<Text>();
             banner.alignment = TextAnchor.UpperCenter;
-            banner.fontSize = 58;
+            banner.fontSize = 52;
             banner.supportRichText = false;
             banner.color = new Color(1f, 0.95f, 0.82f, 1f);
             banner.raycastTarget = false;
             banner.horizontalOverflow = HorizontalWrapMode.Wrap;
             banner.verticalOverflow = VerticalWrapMode.Overflow;
             banner.font = font ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            banner.fontStyle = menuStyle;
+            banner.fontStyle = FontStyle.Normal;   // the menu's bold style with the outline was too heavy to read
             var outline = go.AddComponent<Outline>();
-            outline.effectColor = new Color(0f, 0f, 0f, 0.9f);
-            outline.effectDistance = new Vector2(3f, -3f);
+            outline.effectColor = new Color(0f, 0f, 0f, 0.75f);
+            outline.effectDistance = new Vector2(1.5f, -1.5f);   // thin: a thick outline filled in the letters
         }
 
         static void BannerUpdate()
