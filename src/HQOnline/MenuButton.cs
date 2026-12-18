@@ -8,7 +8,7 @@
 //   - It opens the lobby screen: a panel next to MainPanel on the same canvas, laid out like it.
 //     MainPanel is hidden while the lobby screen is up (and hidden again if the game's menu
 //     logic turns it back on). Left: the title, a status line and the buttons (Create Lobby or
-//     Invite Friend, Start Match for the host, Watch Instead / Join Players, Leave Lobby, Back).
+//     Invite Friend, Ready for the two seated players (ReadyCheck), Watch Instead / Join Players, Leave Lobby, Back).
 //     Create Lobby makes a friends-only or public lobby (the Lobby: button switches; the host can
 //     switch it later too). Find Lobby lists the public lobbies of this version on the right
 //     (LobbyBrowser); selecting one joins it.
@@ -33,7 +33,8 @@ namespace HQOnline
 {
     public static class MenuButton
     {
-        const string Scene = "TempMenu", Source = "Button (1) online", Name = "Button HQOnline";
+        public const string Scene = "TempMenu";
+        const string Source = "Button (1) online", Name = "Button HQOnline";
         const float ColumnX = 560f;      // the member list, right of the buttons
         const float Small = 0.6f;        // size of the text rows
         const float RowStep = 38f;
@@ -50,7 +51,7 @@ namespace HQOnline
         static readonly Steamworks.CSteamID[] rowIds = new Steamworks.CSteamID[MemberRows];
         static readonly List<KeyValuePair<string, Steamworks.CSteamID>> rows = new List<KeyValuePair<string, Steamworks.CSteamID>>();
         static readonly List<Steamworks.CSteamID> lobbyMembers = new List<Steamworks.CSteamID>();
-        static Text mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel, directLabel, turnsLabel, subMoveLabel, subKickLabel;
+        static Text readyLabel, mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel, directLabel, turnsLabel, subMoveLabel, subKickLabel;
         static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn, publicBtn, findBtn, directBtn, turnsBtn, testBtn;
         static Button subP1, subP2, subMove, subSkip, subKick, subBack;
 
@@ -58,7 +59,7 @@ namespace HQOnline
         static Steamworks.CSteamID subject = Steamworks.CSteamID.Nil, reselect = Steamworks.CSteamID.Nil;
         static Steamworks.CSteamID kickAsked = Steamworks.CSteamID.Nil;
         static float kickAskedAt;
-        static float startWaitUntil = -1f;   // Start Match pressed: waiting for the players' routes to settle
+        static float startWaitUntil = -1f;   // both ready (ReadyCheck): waiting for the players' routes to settle
         static Vector2 leftTop, stepDown;
         static bool browsing;
         static float nextBrowse;
@@ -119,7 +120,7 @@ namespace HQOnline
             pendingClick = null; verifyAt = -1f; optionsPanel = null;
             gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
             for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
-            mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = turnsLabel = subMoveLabel = subKickLabel = null;
+            readyLabel = mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = turnsLabel = subMoveLabel = subKickLabel = null;
             inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = directBtn = turnsBtn = testBtn = null;
             subP1 = subP2 = subMove = subSkip = subKick = subBack = null;
             subject = reselect = kickAsked = Steamworks.CSteamID.Nil;
@@ -138,12 +139,23 @@ namespace HQOnline
                 if (n.PeerProto != Msg.Proto) return "Version mismatch: everyone needs " + Boot.Version;
                 if (Match.Linked) return "Match running";
                 if (startWaitUntil >= 0f) return "Settling the connection...";
-                if (n.Role == NetRole.Host) return "Ready: press Start Match";
-                return "Waiting for " + n.PeerName + " to start";
+                if (ReadyCheck.Active(n)) return ReadyLine(n);
+                return Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid() ? "Waiting for the fight to start" : "Waiting for two players";
             }
+            if (ReadyCheck.Active(n)) return ReadyLine(n);
             if (n.Lobby.IsValid()) return n.Role == NetRole.Host ? (n.IsPublic ? "Public lobby open: invite friends or wait" : "Lobby open: invite friends") : "Joining the lobby...";
             if (browsing) return LobbyBrowser.Busy ? "Looking for lobbies..." : LobbyBrowser.Error.Length > 0 ? LobbyBrowser.Error : "Public lobbies (" + Boot.Version + ")";
             return n.Ready ? "No lobby yet: create or find one" : "Steam is not ready";
+        }
+
+        // "Ready: A yes, B -  (23 s)": both seated players press Ready to start (ReadyCheck).
+        static string ReadyLine(SteamLink n)
+        {
+            string s = "Ready: ";
+            for (int i = 0; i < 2; i++)
+                s += (i > 0 ? ", " : "") + Rotation.Name(n, Rotation.Seat[i]) + (ReadyCheck.IsReady(n, i) ? " yes" : " -");
+            int left = ReadyCheck.SecondsLeft(n);
+            return left >= 0 ? s + "   (" + left + " s)" : s;
         }
 
         // Who plays next, once two are seated.
@@ -154,7 +166,9 @@ namespace HQOnline
             if (!n.Lobby.IsValid()) return n.PublicPref ? "Create a public lobby: anyone with HQ Online " + Boot.Version + " can find and join it."
                 : "Create a lobby, then invite friends from Steam. Or find a public lobby.";
             if (subject.IsValid()) return "What should happen to " + Rotation.Name(n, subject) + "?\nBack (Esc / B) returns to the lobby.";
-            string hostLine = n.Role == NetRole.Host ? "\nHost: select a name for what you can do with that player." : "";
+            string second = (ReadyCheck.Active(n) ? "Both players press Ready to start.  " : "")
+                + (n.Role == NetRole.Host ? "Host: select a name for that player's options." : "");
+            string hostLine = second.Length > 0 ? "\n" + second : "";
             if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid())
             {
                 string pair = Rotation.Name(n, Rotation.Seat[0]) + " vs " + Rotation.Name(n, Rotation.Seat[1]);
@@ -210,7 +224,9 @@ namespace HQOnline
             Set(findLabel, browsing ? "Refresh List" : "Find Lobby");
             Set(directLabel, n.DirectWithFriends ? "Direct with Friends: On" : "Direct with Friends: Off");
             Show(leaveBtn, inLobby && !menu);
-            Show(startBtn, hosting && !menu);
+            bool readyUp = ReadyCheck.Active(n) && Rotation.SeatOf(n.Self) >= 0;
+            Show(startBtn, readyUp && !menu);
+            Set(readyLabel, readyUp && ReadyCheck.IsReady(n, Rotation.SeatOf(n.Self)) ? "Cancel Ready" : "Ready");
             Show(sideBtn, inLobby && !menu);
             Set(sideLabel, Rotation.IsSpectator(n.Self) ? "Join Players" : "Watch Instead");
             Show(turnsBtn, hosting && !menu);
@@ -520,7 +536,9 @@ namespace HQOnline
             return s;
         }
 
-        static void StartMatch()
+        public static bool Starting { get { return startWaitUntil >= 0f; } }
+
+        public static void StartMatch()
         {
             var n = Net;
             if (n.Role != NetRole.Host) return;
@@ -654,7 +672,7 @@ namespace HQOnline
             publicLabel = Copy(src, t, "Button Public", left - down * 3f, 1f, "Lobby: Friends Only", () => Net.SetPublic(!(Net.Lobby.IsValid() ? Net.IsPublic : Net.PublicPref)), out publicBtn);
             findLabel = Copy(src, t, "Button Find", left - down * 4f, 1f, "Find Lobby", Browse, out findBtn);
             directLabel = Copy(src, t, "Button Direct", left - down * 5f, 1f, "Direct with Friends: On", () => Net.DirectWithFriends = !Net.DirectWithFriends, out directBtn);
-            Copy(src, t, "Button Start", left - down * 5f, 1f, "Start Match", StartMatch, out startBtn);
+            readyLabel = Copy(src, t, "Button Start", left - down * 5f, 1f, "Ready", () => ReadyCheck.Toggle(Net), out startBtn);
             turnsLabel = Copy(src, t, "Button Turns", left - down * 5f, 1f, "Turns: Winner Stays", () => Rotation.HostPicks = !Rotation.HostPicks, out turnsBtn);
             Copy(src, t, "Button Test", left - down * 5f, 1f, "Add Test Player", AddTest, out testBtn);
             sideLabel = Copy(src, t, "Button Side", left - down * 6f, 1f, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);

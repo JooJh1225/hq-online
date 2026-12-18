@@ -7,6 +7,9 @@ Lobby and host controls:
   everyone goes back to the lobby screen and the host picks the next pair). Selecting a name
   opens that player's menu: Make P1, Make P2, Move to Spectators/Players, Skip Turn, Remove from
   Lobby (select twice to confirm; the player cannot come back into that lobby).
+- Ready instead of Start Match: the fight starts when P1 and P2 both press Ready. When one is
+  ready the other has 30 s, then goes to the spectators and the next in line comes up (with
+  nobody waiting they keep the seat). Skip Turn stays.
 - Developer keys: Add Test Player on the host's lobby screen, to try the host controls alone.
 - Skip an AFK player without restarting the lobby: Skip Turn on the lobby screen, or the host's
   **F5** in a fight or on the character select (skips the seated player who has pressed nothing

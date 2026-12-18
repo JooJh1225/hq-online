@@ -82,6 +82,8 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | 24 | Want | member → host | Move me to the spectators (1) or the players (0) |
 | 25 | Kick | host → member | The host removed you: leave the lobby |
 | 26 | Banner | host → all | A big line at the top of the screen (next fight, winner, skipped turn) |
+| 27 | ReadyUp | member → host | A seated player is (not) ready to fight |
+| 28 | ReadyState | host → all | Who of P1 / P2 is ready, seconds left on the clock |
 
 Every message is read with `Wire` (no unsafe code; every read is bounds-checked; over
 `SteamLink.MaxMessage` is not read). What a host may change on the others (globals, stages,
@@ -103,6 +105,7 @@ characters) is on the allow-list in `Rules.cs`; `tests/fuzz` fuzzes both.
 | `Select.cs` | One character select screen for both players |
 | `SelectSound.cs` | Guest: plays a select cursor sound itself when the game's own source stays silent |
 | `Rotation.cs` | Seats, waiting line, spectators, winner stays or host picks, skip turn, sides |
+| `ReadyCheck.cs` | Lobby screen: P1 and P2 press Ready to start; 30 s, then the slow one makes way |
 | `Picker.cs` | Older mode: each player picks on their own select screen |
 | `PauseSync.cs` | One pause for both games |
 | `MenuButton.cs` | The Online Versus button and the lobby screen (a panel laid over the game's main menu) |

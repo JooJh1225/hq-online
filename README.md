@@ -59,7 +59,7 @@ not own the game.
 - **Direct with Friends** (lobby screen, on by default): in a friends-only lobby, games of Steam
   friends may connect directly (P2P) for a lower ping. A direct route exchanges the two friends'
   IP addresses. Turn it off to stay on the relay; making the lobby public switches everyone back
-  to the relay. Start Match waits a few seconds until the route has settled, so it does not
+  to the relay. The match start waits a few seconds until the route has settled, so it does not
   switch mid-round. It can be switched at any time, also with friends already in the lobby:
   the connection is reopened in a few seconds (needs 0.12.3 or later on both sides).
 
@@ -82,13 +82,15 @@ Some antivirus programs warn about `winhttp.dll`. It is the open-source
    right-click the host in the friends list > Join Game. The lobby screen opens and lists everyone:
    who plays (P1, P2), who waits, ping and version. **Back** (or Esc, or B on a pad) returns to
    the main menu without leaving the lobby; Online Lobby opens it again.
-4. **Host:** **Start Match** once a friend is connected. The host's game opens the versus rules;
+4. **P1 and P2:** both press **Ready**. When one is ready, the other has 30 seconds; after that
+   they go to the spectators and the next in line takes the seat (with nobody waiting they keep
+   it). Then the host's game opens the versus rules;
    after the host picks the weapon type, all games go to the two-player character select, where
    each player moves their own cursor.
 5. Both pick, the host picks the stage, and all games load the fight.
 
 Pausing in a player's game pauses everyone. When the host goes back to the main menu, everyone
-goes back with it and the lobby stays open: the host presses Start Match for the next one.
+goes back with it and the lobby stays open: P1 and P2 press Ready for the next one.
 Leave Lobby (or closing the game) takes you out; the host leaving closes the lobby for everyone.
 
 **Public lobbies.** Before or after creating the lobby, the host can switch **Lobby: Friends Only**
@@ -124,7 +126,7 @@ fights next, who won and whose turn was skipped.
   (select twice to confirm; that player cannot come back into this lobby) and **Back**.
 - With developer keys (an empty `HQOnline/devkeys.txt`) the host also has **Add Test Player**:
   made-up members to try the lobby screen alone. They never press anything and cannot fight
-  (Start Match asks for real players); Remove from Lobby or Leave Lobby drops them.
+  (they are never ready); Remove from Lobby or Leave Lobby drops them.
 - **F5** in a fight or on the character select skips the turn of the seated player who has not
   pressed anything for the longest time, for players who went AFK (change it with `SkipTurn=` in
   `HQOnline/keys.txt`).
@@ -133,7 +135,7 @@ The lobby screen has two lists: **Players** (P1, P2 and the waiting line) and **
 only watch and never get a turn. Everyone joins Players; **Watch Instead** moves you to
 Spectators and **Join Players** puts you back at the end of the line. The host can also select
 any name to move that person to the other list (or use the other host controls above). Someone in P1 or P2 can move only between
-matches, not during the character select or a fight. Start Match needs two players.
+matches, not during the character select or a fight. Ready shows once two players are seated.
 
 The pair and the line are also shown in the debug overlay (F11).
 
@@ -329,7 +331,7 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
   모르는 사람(공개 로비나 Steam 친구가 아닌 사람)과는 항상 릴레이로만 연결되고 IP 주소가 공유되지 않습니다.
 - **Direct with Friends**(로비 화면, 기본 켜짐): 친구 전용 로비에서 Steam 친구끼리는 핑을 줄이려고 직접
   연결(P2P)할 수 있습니다. 직접 연결은 두 친구의 IP 주소를 서로 주고받습니다. 끄면 릴레이만 씁니다.
-  로비를 공개로 바꾸면 모두 릴레이로 돌아갑니다. Start Match는 연결 경로가 안정될 때까지 몇 초 기다려서
+  로비를 공개로 바꾸면 모두 릴레이로 돌아갑니다. 경기 시작은 연결 경로가 안정될 때까지 몇 초 기다려서
   라운드 도중에 경로가 바뀌지 않게 합니다. 친구가 이미 로비에 있을 때도 언제든 바꿀 수 있고, 몇 초 안에
   다시 연결됩니다(두 사람 모두 0.12.3 이상 필요).
 
@@ -352,13 +354,14 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
    우클릭해 게임 참가를 눌러도 됩니다. 로비 화면이 열리고 들어온 사람, 대전(P1, P2)·대기 순서, 핑과
    버전이 보입니다. **Back**(또는 Esc, 패드 B)을 누르면 로비에 남은 채 메인 메뉴로 돌아가고, Online
    Lobby를 누르면 다시 열립니다.
-4. **방장:** 친구가 연결되면 **Start Match**를 누릅니다. 방장 게임에 대전 규칙 화면이 뜨고, 무기
+4. **P1과 P2:** 둘 다 **Ready**를 누릅니다. 한 명이 Ready를 누르면 다른 한 명은 30초 안에 눌러야 하고,
+   못 누르면 관전자로 내려가고 다음 사람이 올라옵니다(기다리는 사람이 없으면 자리 유지). 그러면 방장 게임에 대전 규칙 화면이 뜨고, 무기
    종류를 고르면 모든 게임이 2인 캐릭터 선택으로 넘어갑니다. 대전하는 두 사람이 각자 커서를
    움직입니다.
 5. 둘 다 고르고 방장이 스테이지를 고르면 모든 게임이 같은 경기를 불러옵니다.
 
 대전 중인 사람이 일시정지하면 모두 멈춥니다. 방장이 메인 메뉴로 돌아가면 모두 따라 돌아가고 로비는
-그대로 남습니다. 다음 경기는 방장이 Start Match로 시작합니다. Leave Lobby를 누르거나 게임을 끄면
+그대로 남습니다. 다음 경기는 P1과 P2가 Ready를 눌러 시작합니다. Leave Lobby를 누르거나 게임을 끄면
 로비에서 나가고, 방장이 나가면 모두의 로비가 닫힙니다.
 
 **공개 로비.** 방장은 로비를 만들기 전이나 후에 **Lobby: Friends Only**를 **Lobby: Public**으로 바꿀 수
@@ -383,7 +386,7 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 않음) 두 목록이 있습니다. 들어오면 모두 Players에 섭니다. **Watch Instead**를 누르면 관전으로,
 **Join Players**를 누르면 다시 대기 줄 맨 뒤로 갑니다. 방장은 이름을 눌러 그 사람을 다른 목록으로
 옮길 수도 있습니다. P1이나 P2에 앉은 사람은 경기와 경기 사이에만 옮길 수 있습니다(캐릭터 선택이나
-경기 중에는 안 됨). Start Match는 대전 쪽에 두 명이 있어야 됩니다.
+경기 중에는 안 됨). Ready는 두 명이 자리에 앉으면 나타납니다.
 
 **좌우 진영.** 캐릭터 선택 화면에서 두 선수 중 먼저 아무 버튼이나 누른 사람이 왼쪽(P1)이 됩니다.
 게임 자체 대전 모드와 같습니다. 다음 대전, 승자, 건너뛴 차례는 모든 화면 위 가운데에 크게 표시됩니다.
@@ -396,8 +399,8 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
   **Move to Spectators / Players**, **Skip Turn**(기다리는 사람은 줄 맨 뒤로, 앉아 있는 사람은 다음
   사람에게 자리를 넘김), **Remove from Lobby**(두 번 눌러 확인, 그 로비에는 다시 못 들어옴), **Back**.
 - 개발자 키(빈 `HQOnline/devkeys.txt` 파일)가 있으면 방장에게 **Add Test Player**가 보입니다. 혼자서
-  로비 화면을 시험해 볼 수 있는 가짜 참가자예요. 아무것도 누르지 않고 대전은 못 합니다(Start Match는
-  실제 선수를 요구). Remove from Lobby나 Leave Lobby로 없앱니다.
+  로비 화면을 시험해 볼 수 있는 가짜 참가자예요. 아무것도 누르지 않고 대전은 못 합니다(Ready를
+  누르지 않음). Remove from Lobby나 Leave Lobby로 없앱니다.
 - 경기나 캐릭터 선택 중 **F5**를 누르면 가장 오래 아무것도 누르지 않은 선수(AFK)의 차례를 건너뜁니다
   (`HQOnline/keys.txt`의 `SkipTurn=`으로 변경).
 

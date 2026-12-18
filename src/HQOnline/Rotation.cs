@@ -236,7 +236,8 @@ namespace HQOnline
         // ---------- host ----------
         public static void Update(SteamLink net)
         {
-            bool host = NetInput.Online(net) && net.Role == NetRole.Host;
+            // Test players (SteamLink.AddFake) count as company: the host can try the seats alone.
+            bool host = net.Role == NetRole.Host && (NetInput.Online(net) || (net.FakeCount > 0 && net.Lobby.IsValid()));
             if (!host)
             {
                 if (wasHost) { wasHost = false; Reset(); }
@@ -360,6 +361,7 @@ namespace HQOnline
         // ---------- member ----------
         public static void OnMessage(SteamLink net, byte type, Wire r)
         {
+            if (type == Msg.ReadyUp || type == Msg.ReadyState) { ReadyCheck.OnMessage(net, type, r); return; }
             if (type == Msg.Want) { if (net.Role == NetRole.Host) Move(net, net.From, r.RU8() != 0, net.From); return; }
             if (net.Role != NetRole.Guest) return;
             Rules.ReadSeats(r, seatsIn, lineIn, specIn);   // the whole message first: a damaged one changes nothing
