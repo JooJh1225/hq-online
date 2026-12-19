@@ -198,7 +198,16 @@ namespace HQOnline
             else if (hostInMatch)
             {
                 hostInMatch = false; hostFightScene = null;
-                if (IsHost(net)) { tx.Reset(); tx.U8(Msg.MatchOver); net.Send(tx, 1, true); Log("sent match over (" + name + ")" + (name == MenuScene ? "; the lobby stays open" : "")); }
+                if (IsHost(net))
+                {
+                    // 0.13.3: U8 1 = the host is going straight to the character select (next pair):
+                    // members go there too instead of loading the main menu first. 0.13.2 and
+                    // older members read no byte and take the main menu as before.
+                    var nl = FsmVariables.GlobalVariables.FindFsmString("NewLevelName");
+                    bool toSelect = name == "LoadingLevel" && nl != null && nl.Value == Select.Scene;
+                    tx.Reset(); tx.U8(Msg.MatchOver); tx.U8((byte)(toSelect ? 1 : 0)); net.Send(tx, 1, true);
+                    Log("sent match over (" + name + ")" + (toSelect ? "; next: the character select" : name == MenuScene ? "; the lobby stays open" : ""));
+                }
             }
         }
 
@@ -429,6 +438,7 @@ namespace HQOnline
             if (IsGuest(net)) RenderPoseLate();
         }
 
+        static bool skipMenu;   // MatchOver said the character select comes next: no main menu in between
         static void StopAll()
         {
             if (hostLinked || guestLinked || guestInMatch) Log("online ended; fighters back to local control");
@@ -440,7 +450,7 @@ namespace HQOnline
             if (guestInMatch)
             {
                 guestInMatch = false;
-                if (Active != MenuScene) SceneManager.LoadScene(MenuScene, LoadSceneMode.Single);
+                if (Active != MenuScene && !skipMenu) SceneManager.LoadScene(MenuScene, LoadSceneMode.Single);
             }
             if (lastTimeScale >= 0f) { Time.timeScale = 1f; lastTimeScale = -1f; }
         }
@@ -671,10 +681,16 @@ namespace HQOnline
                     ReadGlobals(r);
                     break;
                 case Msg.MatchOver:
+                {
+                    bool toSelect = r.Left > 0 && r.RU8() == 1;
                     if (!guestInMatch) break;
-                    Log("match over from host");
+                    Log("match over from host" + (toSelect ? ": next pair, straight to the character select" : ""));
+                    skipMenu = toSelect;
                     StopAll();
+                    skipMenu = false;
+                    if (toSelect) Select.GuestOpen(net, "the next pair");
                     break;
+                }
                 case Msg.Snap:
                     ReadSnap(r);
                     break;

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.3
+
+- After a fight with the next pair coming up (Winner Stays), everyone goes straight to the
+  character select like the host. Up to now the other players first loaded the main menu (the
+  lobby screen showed for a moment) and only then the character select: one scene load more.
+  The host says so with "match over"; a 0.13.2 or older member still takes the main menu.
+
+Network version: 13 (unchanged). Plays with 0.13.0 to 0.13.2; the host and the member both need
+0.13.3 for the shorter way.
+
 ## 0.13.2
 
 - Fix: gamepads for both players. Since 0.13.0 only one of the two players could use a gamepad

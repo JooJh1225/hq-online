@@ -163,14 +163,22 @@ namespace HQOnline
             if (Match.GuestInMatch || Match.Linked) { Log("host opened the character select, but a match is running here"); return; }
             // Everything the host's cursors do from here on is kept until this side has the screen up.
             FsmRemote.ClearQueue();
-            if (guestOpening) return;
-            Picker.Abort("the host opened the character select");
+            GuestOpen(net, "the host opened the character select");
+        }
+
+        // Member: load the character select (the host opened it, or the fight ended with the next
+        // pair going there: Match, Msg.MatchOver).
+        public static void GuestOpen(SteamLink net, string why)
+        {
+            string scene = SceneManager.GetActiveScene().name;
+            if (guestOpening || scene == Scene) return;
+            Picker.Abort(why);
             var g = FsmVariables.GlobalVariables;
             var l = g.FindFsmBool("FighterLeftIsAI"); if (l != null) l.Value = false;
             var rr = g.FindFsmBool("FighteRightIsAI"); if (rr != null) rr.Value = false;
             var lv = g.FindFsmString("NewLevelName"); if (lv != null) lv.Value = Scene;
             guestOpening = true;
-            Log("host opened the character select: opening it here (from " + scene + ")");
+            Log(why + ": opening the character select here (from " + scene + ")");
             SceneManager.LoadScene(LoadingScene, LoadSceneMode.Single);
         }
 
