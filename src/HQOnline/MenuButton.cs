@@ -139,6 +139,7 @@ namespace HQOnline
         {
             pendingClick = null; verifyAt = -1f; optionsPanel = null;
             art[0] = art[1] = null; artHidden = false;
+            ReadyCheck.Rearm();
             gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
             for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
             readyLabel = mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = turnsLabel = subMoveLabel = subKickLabel = null;
@@ -403,6 +404,7 @@ namespace HQOnline
             if (mainPanel) mainPanel.SetActive(false);
             screen.SetActive(true);
             HideArt(true);
+            ReadyCheck.Rearm();
             open = true; navDirty = true;
             Refresh();
             Select(inviteBtn);
@@ -611,7 +613,8 @@ namespace HQOnline
                 var pf = c as PlayMakerFSM;
                 if (pf != null) { pf.enabled = false; UnityEngine.Object.Destroy(pf); continue; }
                 string tn = c.GetType().Name;
-                if (tn == "EventTrigger" || tn == "Localize") UnityEngine.Object.Destroy(c);
+                if (tn == "Localize") UnityEngine.Object.Destroy(c);
+                else if (c is EventTrigger) KeepSounds((EventTrigger)c);
             }
             var rt = (RectTransform)go.transform;
             rt.anchoredPosition = pos;
@@ -638,6 +641,32 @@ namespace HQOnline
             }
             go.SetActive(true);
             return label;
+        }
+
+        // The game's menu buttons make their hover/select sounds through an EventTrigger. Up to
+        // 0.13.0 the copies lost it with the rest of the button's behaviour, so the lobby screen was
+        // silent. Keep the trigger's hover and select entries (sounds, highlight) and drop the rest
+        // (click / submit could start the game's own menu actions). This Unity build cannot read a
+        // listener's target, so the kept entries are logged by method name once.
+        static bool soundsLogged;
+        static void KeepSounds(EventTrigger et)
+        {
+            var log = new System.Text.StringBuilder();
+            for (int k = et.triggers.Count - 1; k >= 0; k--)
+            {
+                var entry = et.triggers[k];
+                if (entry == null) { et.triggers.RemoveAt(k); continue; }
+                var id = entry.eventID;
+                bool keep = id == EventTriggerType.PointerEnter || id == EventTriggerType.PointerExit || id == EventTriggerType.Select || id == EventTriggerType.Deselect;
+                if (!soundsLogged)
+                {
+                    log.Append(" " + id + (keep ? "(kept):" : "(dropped):"));
+                    var cb = entry.callback;
+                    if (cb != null) for (int i = 0; i < cb.GetPersistentEventCount(); i++) log.Append(" " + cb.GetPersistentMethodName(i));
+                }
+                if (!keep) et.triggers.RemoveAt(k);
+            }
+            if (!soundsLogged) { soundsLogged = true; Boot.Log("[menu] button trigger entries:" + log); }
         }
 
         static Text TextRow(RectTransform src, Transform parent, string name, Vector2 pos, float scale)

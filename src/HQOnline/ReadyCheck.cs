@@ -25,17 +25,27 @@ namespace HQOnline
         static int sentFlags = -1, sentLeft = -1;
         // Member's copy.
         static int flagsIn;
+        static bool hostSaysOn;   // this host sends bit 2 (0.13.1 and later)
         static float deadlineIn = -1f;
         static readonly Wire tx = new Wire(16);
         static float Now { get { return Time.realtimeSinceStartup; } }
         static void Log(string s) { Boot.Log("[ready] " + s); }
 
-        // Is the ready check running (both seats taken, lobby screen)?
+        // Both were ready and the match is being started (rules panel, character select): no Ready
+        // until the lobby screen opens again or the scene changes. 0.13.0: the friend could still
+        // press Ready while the host chose the rules, and the "is ready" banner came up again.
+        static bool launched;
+        public static void Rearm() { launched = false; }
+
+        // Is the ready check running (both seats taken, lobby screen)? A member follows the host's
+        // word (bit 2 of Msg.ReadyState).
         public static bool Active(SteamLink net)
         {
             if (!net.Lobby.IsValid() || !Rotation.Seat[0].IsValid() || !Rotation.Seat[1].IsValid()) return false;
             if (Match.Linked || Match.HostInMatch || MenuButton.Starting) return false;
-            return SceneManager.GetActiveScene().name == MenuButton.Scene;
+            if (SceneManager.GetActiveScene().name != MenuButton.Scene) return false;
+            // A 0.13.0 host never sets bit 2: then the member goes by the screen alone, as 0.13.0 did.
+            return net.Role == NetRole.Host ? !launched : (!hostSaysOn || (flagsIn & 4) != 0);
         }
 
         public static bool IsReady(SteamLink net, int seat)
@@ -84,21 +94,23 @@ namespace HQOnline
             }
             int flags = r.RU8(), left = r.RU8();
             if (net.Role != NetRole.Guest) return;
-            flagsIn = flags & 3;
+            flagsIn = flags & 7;
+            if ((flags & 4) != 0) hostSaysOn = true;
             deadlineIn = left == 255 ? -1f : Now + left;
         }
 
         public static void Update(SteamLink net)
         {
-            if (net.Role != NetRole.Host) { if (!net.Lobby.IsValid()) { flagsIn = 0; deadlineIn = -1f; } return; }
+            if (net.Role != NetRole.Host) { if (!net.Lobby.IsValid()) { flagsIn = 0; deadlineIn = -1f; hostSaysOn = false; } return; }
             bool active = Active(net);
             for (int s = 0; s < 2; s++)
                 if (readyFor[s] != Rotation.Seat[s] || !active) { ready[s] = false; readyFor[s] = Rotation.Seat[s]; }
             if (!active) { deadline = -1f; stopped = false; Send(net); return; }
+            Send(net);   // the "check is on" bit, also when nobody is ready yet
 
             if (ready[0] && ready[1])
             {
-                ready[0] = ready[1] = false; deadline = -1f;
+                ready[0] = ready[1] = false; deadline = -1f; launched = true;
                 Send(net);
                 Log("both ready: starting");
                 MenuButton.StartMatch();
@@ -135,13 +147,15 @@ namespace HQOnline
 
         static void Send(SteamLink net)
         {
-            int flags = (ready[0] ? 1 : 0) | (ready[1] ? 2 : 0);
+            int flags = (ready[0] ? 1 : 0) | (ready[1] ? 2 : 0) | (Active(net) ? 4 : 0);
             int left = SecondsLeft(net);
             if (left > 254) left = 254;
             int l = left < 0 ? 255 : left;
             if (flags == sentFlags && l == sentLeft && Now < nextSend) return;
-            if (flags == sentFlags && l == sentLeft && l == 255) return;   // nothing new and no clock
-            sentFlags = flags; sentLeft = l; nextSend = Now + 1f;
+            if (flags == 0 && sentFlags == 0) return;   // nothing running: said once
+            // On a change at once; otherwise again every second with a clock, every 3 s without
+            // (so a member who just joined learns it too).
+            sentFlags = flags; sentLeft = l; nextSend = Now + (l == 255 ? 3f : 1f);
             if (!NetInput.Online(net)) return;
             tx.Reset(); tx.U8(Msg.ReadyState); tx.U8((byte)flags); tx.U8((byte)l);
             net.Send(tx, 1, true);

@@ -47,7 +47,7 @@ namespace HQOnline
         public const byte Kick = 25;      // host -> member, channel 1: the host removed you from the lobby: leave it
         public const byte Banner = 26;    // host -> all, channel 1: Str text, U8 seconds: a big line at the top of the screen (who fights next)
         public const byte ReadyUp = 27;   // seated member -> host, channel 1: U8 1 = ready to fight, 0 = not ready
-        public const byte ReadyState = 28; // host -> all, channel 1: U8 bit 0 P1 ready, bit 1 P2 ready; U8 seconds left (255 = no timer)
+        public const byte ReadyState = 28; // host -> all, channel 1: U8 bit 0 P1 ready, bit 1 P2 ready, bit 2 Ready is on; U8 seconds left (255 = no timer)
         // bump when the wire format changes (11: Ready/Go start barrier; 12: lobby with watchers, seat in Hello;
         // 13: kick, banner, checked messages, select snapshot on FsmFull)
         public const int Proto = 13;

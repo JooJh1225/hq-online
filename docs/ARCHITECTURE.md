@@ -83,7 +83,7 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | 25 | Kick | host → member | The host removed you: leave the lobby |
 | 26 | Banner | host → all | A big line at the top of the screen (next fight, winner, skipped turn) |
 | 27 | ReadyUp | member → host | A seated player is (not) ready to fight |
-| 28 | ReadyState | host → all | Who of P1 / P2 is ready, seconds left on the clock |
+| 28 | ReadyState | host → all | Who of P1 / P2 is ready, whether Ready is on (bit 2), seconds left on the clock |
 
 Every message is read with `Wire` (no unsafe code; every read is bounds-checked; over
 `SteamLink.MaxMessage` is not read). What a host may change on the others (globals, stages,

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.13.1
+
+- Ready: once both were ready and the host's game opened the versus rules, the friend could still
+  press Ready on the lobby screen (the same button that confirms), and the "is ready" banner came
+  up again. The host now says when Ready is on; it stays off until the lobby screen opens again.
+- Lobby screen: the game's hover and select sounds play on its buttons again (the copied
+  buttons had lost the game's sound trigger).
+
+Network version: 13 (unchanged). Plays with 0.13.0; a 0.13.0 friend keeps 0.13.0's Ready.
+
 ## 0.13.0
 
 Lobby and host controls:
