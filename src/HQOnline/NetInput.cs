@@ -164,6 +164,7 @@ namespace HQOnline
         {
             Rates();
             bool online = Online(net);
+            if (online) EnsurePads();
             if (online && net.Role == NetRole.Guest) GuestUpdate(net);
             if (online && net.Role == NetRole.Host) HostUpdate();
             else if (hostActive) HostStop("friend left");
@@ -176,6 +177,35 @@ namespace HQOnline
             {
                 FriendLatAvg = r.RU16(); FriendLatMax = r.RU16(); FriendLatAt = Now;
                 fSum5 += FriendLatAvg; fN5++; if (FriendLatAvg < fMin5) fMin5 = FriendLatAvg; if (FriendLatMax > fMax5) fMax5 = FriendLatMax;
+            }
+        }
+
+        // ---------- this PC's gamepads ----------
+        // The game hands a gamepad to a Rewired player only when its "press a button" prompt on
+        // the character select is answered with that gamepad (AssignControllers::FSM: its first
+        // state takes all gamepads away from players 0 and 1 and turns Rewired's auto-assign off;
+        // dump of 12-06). Online the mod answers that prompt itself ("cancel", the keyboard way):
+        // always for a friend (0.13.0), and for the host when the other player pressed first. The
+        // gamepad then belonged to nobody and only the keyboard played, so in a lobby only the
+        // player whose own press had answered the prompt could use a gamepad.
+        // Online one PC is one player and Sample reads players 0 and 1 together, so every gamepad
+        // nobody has goes to player 0 (where the game's prompt puts the first one too). Not in the
+        // main menu, where the game's own assignment stands.
+        static float padsAt;
+
+        static void EnsurePads()
+        {
+            if (Now < padsAt || !ReInput.isReady) return;
+            padsAt = Now + 0.5f;
+            if (UnityEngine.SceneManagement.SceneManager.GetActiveScene().name == "TempMenu") return;
+            var p0 = ReInput.players.GetPlayer(0);
+            var p1 = ReInput.players.GetPlayer(1);
+            if (p0 == null) return;
+            foreach (var j in ReInput.controllers.Joysticks)
+            {
+                if (j == null || p0.controllers.ContainsController(j) || (p1 != null && p1.controllers.ContainsController(j))) continue;
+                p0.controllers.AddController(j, false);
+                Boot.Log("[input] gamepad '" + j.name + "' (#" + j.id + ") belonged to no player: given to this PC's player");
             }
         }
 
