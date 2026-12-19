@@ -22,6 +22,11 @@ Lobby and host controls:
 - Find Lobby also lists your Steam friends' lobbies (marked "friend"), friends-only ones too, and
   shows lobbies in a match as "in match (join to watch)": joining one watches and queues up.
 
+Look:
+- Lobby screen: slightly smaller text with a thinner outline, and the main menu's ink drawings
+  are hidden behind it so the member list is easy to read (they come back when it closes).
+- The top banner uses the main menu's font (normal weight, thin outline), a little lower.
+
 Fixes:
 - Character select for the friend: it no longer waits for the friend to press a button before
   following the host, and that press can no longer pick a character on the friend's own screen
