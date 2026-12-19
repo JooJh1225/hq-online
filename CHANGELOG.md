@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.13.2
+
+- Fix: gamepads for both players. Since 0.13.0 only one of the two players could use a gamepad
+  (the other had the keyboard only): the game gives a gamepad to a player when that gamepad
+  answers the "press a button" prompt on the character select, and the mod answers that prompt
+  itself for a friend, and for the host when the other player pressed first. Now, in a lobby,
+  every gamepad on the PC plays for that PC's player from the character select on, whoever
+  answered the prompt. The log notes it (`[input] gamepad ... given to this PC's player`).
+
+Network version: 13 (unchanged). Plays with 0.13.0 and 0.13.1; each player needs 0.13.2 for their
+own gamepad to work.
+
 ## 0.13.1
 
 - Ready: once both were ready and the host's game opened the versus rules, the friend could still
