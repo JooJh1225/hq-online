@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased: numbers of both players
+
+- Ping, packet loss and input delay of the two players fighting now, each with the name: P1 in the
+  lower left corner, P2 in the lower right, on every screen in the lobby (spectators too). They
+  follow the seats when players take turns. Up to now the host saw the ping and loss of the first
+  member who joined, whoever was fighting, and with two members fighting their input delays shared
+  one number.
+- The top right keeps FPS and the waiting line; someone watching also sees their own ping and loss
+  there.
+
+Network version: 13 (unchanged; new message 29, which older versions ignore). The host needs this
+version; a member sees the lower corners when both it and the host have it.
+
 ## 0.13.3
 
 - After a fight with the next pair coming up (Winner Stays), everyone goes straight to the

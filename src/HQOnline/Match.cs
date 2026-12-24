@@ -1005,7 +1005,7 @@ namespace HQOnline
             string frames = "frames max " + Ms(frameMax) + " ms, " + frameStalls + " over 200 ms";
             if (hostLinked)
                 Boot.Log("[stats] host round " + hostSeq + ": " + snapsPerSec + " snaps/s, friend input " + NetInput.RecvPerSec + "/s, input gaps " + NetInput.Gaps
-                    + " (longest " + Ms(NetInput.LongestGap) + " ms), P2 stopped " + NetInput.Stops + "x; " + NetInput.FriendLatLine() + "; " + frames + "; " + FsmRemote.Line() + " | " + net.StatsLine());
+                    + " (longest " + Ms(NetInput.LongestGap) + " ms), P2 stopped " + NetInput.Stops + "x; " + NetInput.FriendLatLine() + "; " + NetStats.Line(net) + "; " + frames + "; " + FsmRemote.Line() + " | " + net.StatsLine());
             else
                 Boot.Log("[stats] guest round " + guestSeq + ": " + snapsPerSec + " snaps/s, " + appliedPerSec + " applied/s, buffer " + Buffered + ", delay " + delay.ToString("0.0") + ", snapshot gaps " + snapGaps
                     + " (longest " + Ms(longestSnapGap) + " ms), held " + holds + "x, carried on " + extraps + " steps" + (RenderPose ? ", render pose ON (" + renderPlaced + " draws)" : "") + "; " + frames + "; input " + NetInput.SentPerSec + "/s (P1 keys "

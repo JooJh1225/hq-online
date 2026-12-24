@@ -27,6 +27,15 @@ namespace HQOnline
         public float F;
     }
 
+    // One player's connection numbers (NetStats); -1 = unknown.
+    public struct SeatStat
+    {
+        public ulong Id;      // Steam id of the player in the seat
+        public int Ping;      // ms
+        public int Loss;      // %
+        public int Input;     // input delay, ms
+    }
+
     public static class Rules
     {
         // kind:name. Match settings sent when a match loads (Setup).
@@ -160,6 +169,31 @@ namespace HQOnline
             int n = r.RCount(8, 32);
             for (int i = 0; i < n; i++) line.Add(r.RU64());
             if (r.Left >= 1) { int k = r.RCount(8, 32); for (int i = 0; i < k; i++) spectators.Add(r.RU64()); }
+        }
+
+        // Msg.Stats: P1's and P2's numbers. Unknown is all bits set.
+        public static void WriteStats(Wire w, SeatStat[] seats)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                w.U64(seats[i].Id);
+                w.U16(Ms(seats[i].Ping));
+                w.U8((byte)(seats[i].Loss < 0 ? 255 : Math.Min(seats[i].Loss, 100)));
+                w.U16(Ms(seats[i].Input));
+            }
+        }
+        static ushort Ms(int v) { return (ushort)(v < 0 ? 0xFFFF : Math.Min(v, 0xFFFE)); }
+
+        public static void ReadStats(Wire r, SeatStat[] seats)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                seats[i].Id = r.RU64();
+                int ping = r.RU16(), loss = r.RU8(), input = r.RU16();
+                seats[i].Ping = ping == 0xFFFF ? -1 : ping;
+                seats[i].Loss = loss == 255 ? -1 : Math.Min(loss, 100);
+                seats[i].Input = input == 0xFFFF ? -1 : input;
+            }
         }
     }
 }

@@ -84,6 +84,7 @@ both sides compare it in the hello and refuse to play on a mismatch.
 | 26 | Banner | host → all | A big line at the top of the screen (next fight, winner, skipped turn) |
 | 27 | ReadyUp | member → host | A seated player is (not) ready to fight |
 | 28 | ReadyState | host → all | Who of P1 / P2 is ready, whether Ready is on (bit 2), seconds left on the clock |
+| 29 | Stats | host → all | Ping, loss and input delay of P1 and P2, once a second (unreliable) |
 
 Every message is read with `Wire` (no unsafe code; every read is bounds-checked; over
 `SteamLink.MaxMessage` is not read). What a host may change on the others (globals, stages,
@@ -97,7 +98,7 @@ characters) is on the allow-list in `Rules.cs`; `tests/fuzz` fuzzes both.
 | `Plugin.cs` | The MonoBehaviour: update order, debug overlay (F11, keys.txt Overlay=), developer inspector (F8/F9/F10) |
 | `SteamLink.cs` | Lobby, invites, sessions, sending and receiving, connection stats, removing a member (Kick) |
 | `Wire.cs` | The byte reader/writer every message goes through |
-| `Rules.cs` | Allow-list of what a host may change; parsers for globals and seats |
+| `Rules.cs` | Allow-list of what a host may change; parsers for globals, seats and player numbers |
 | `NetInput.cs` | Guest: reads and sends its controller. Host: holds it as P2's feed. Input delay measurement |
 | `InputSwap.cs` | Replaces the fighters' Rewired PlayMaker actions so a player can be fed from the network |
 | `Match.cs` | Match setup, scene loads, snapshots, the guest's playback, start barrier, score sync |
@@ -109,7 +110,8 @@ characters) is on the allow-list in `Rules.cs`; `tests/fuzz` fuzzes both.
 | `Picker.cs` | Older mode: each player picks on their own select screen |
 | `PauseSync.cs` | One pause for both games |
 | `MenuButton.cs` | The Online Versus button and the lobby screen (a panel laid over the game's main menu) |
-| `Hud.cs` | FPS / ping / loss / input delay in the fight, and the banner, in the game's font |
+| `NetStats.cs` | Ping, loss and input delay of the two seated players: the host collects and sends them |
+| `Hud.cs` | FPS and both players' ping / loss / input delay in the fight, and the banner, in the game's font |
 | `Overlay.cs` | Text of the debug overlay (F11) |
 | `FramePerf.cs` | Frame timing and long-frame logging |
 | `Keys.cs` | Optional own key bindings for online fights |
