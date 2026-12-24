@@ -21,6 +21,14 @@
   one number.
 - The top right keeps FPS and the waiting line; someone watching also sees their own ping and loss
   there.
+- Fix: the first to press takes the left side after a fight too. Going straight from a fight to the
+  character select, the game skipped its "press a button" prompt, so the message came up but nobody
+  could claim a side. It asks again now, and presses during the loading screen do not count. Only
+  the host needs the new version for this.
+- Fix: F8 (the game's camera from the other side) turns around only the directions of the player who
+  pressed it. Up to now the host's F8 turned the other player's directions around too, high and low
+  guards included, and a friend's F8 turned the picture but not the friend's directions. The host
+  and the player who uses F8 both need the new version.
 
 Network version: 13 (unchanged; new messages 29 and 30-32, which older versions ignore). Plays with
 0.13.x. A 0.13.x member stays on the character select while the stage is picked, as before, and

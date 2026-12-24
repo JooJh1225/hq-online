@@ -493,6 +493,7 @@ namespace HQOnline
             HostLocal.Clear();
             InputSwap.Feeds[0] = SeatFeed(net, 0);
             InputSwap.Feeds[1] = SeatFeed(net, 1);
+            int views = InputSwap.ApplyView(0) + InputSwap.ApplyView(1);
             hf[0] = f0; hf[1] = f1; hostLinked = true; statsAt = Now + StatsEvery; ResetStats();
             NetInput.LogMapsOnce();
             foreach (var pf in PlayMakerFSM.FsmList)
@@ -502,7 +503,7 @@ namespace HQOnline
                 else if (pf.gameObject.name == "CameraBase" && pf.FsmName == "FSM") camFsm = pf;
             }
             FsmRemote.HostLink(net, f0.root, f1.root);
-            Log("host linked, round seq " + hostSeq + ": P1 = " + Rotation.Name(net, Rotation.Seat[0]) + ", P2 = " + Rotation.Name(net, Rotation.Seat[1]) + " (host plays " + (Rotation.HostSeat(net) < 0 ? "no seat" : "P" + (Rotation.HostSeat(net) + 1)) + "); " + k + " reads swapped, muscles "
+            Log("host linked, round seq " + hostSeq + ": P1 = " + Rotation.Name(net, Rotation.Seat[0]) + ", P2 = " + Rotation.Name(net, Rotation.Seat[1]) + " (host plays " + (Rotation.HostSeat(net) < 0 ? "no seat" : "P" + (Rotation.HostSeat(net) + 1)) + "); " + k + " reads swapped, " + views + " camera side reads per player, muscles "
                 + f0.rbs.Length + "/" + f1.rbs.Length + ", camera fsm " + (camFsm ? "found" : "MISSING") + ", spawn fsm " + (spawnFsm ? "found" : "MISSING"));
         }
 
@@ -741,6 +742,7 @@ namespace HQOnline
             mirror0.Clear(); mirror1.Clear(); prevValid = false;
             InputSwap.Feeds[0] = mirror0;
             InputSwap.Feeds[1] = mirror1;
+            int views = InputSwap.ApplyView(0) + InputSwap.ApplyView(1);
             int blocked = BlockSceneLoads();
             // Hits are decided on the host only. A hit the guest saw on its own would start its
             // death/fade-out flow while the host's round goes on, leaving the guest's screen black.
@@ -757,7 +759,7 @@ namespace HQOnline
             if (needFull) { needFull = false; tx.Reset(); tx.U8(Msg.FsmFull); net.Send(tx, 1, true); }
             gf[0] = f0; gf[1] = f1; guestLinked = true; statsAt = Now + StatsEvery; ResetStats();
             NetInput.LogMapsOnce();
-            Log("guest mirror linked, round seq " + guestSeq + ": " + k + " reads swapped, " + blocked + " scene loads blocked, "
+            Log("guest mirror linked, round seq " + guestSeq + ": " + k + " reads swapped, " + views + " camera side reads per player, " + blocked + " scene loads blocked, "
                 + detectors + " other hit detectors off, " + scoreAdds + " score adds off (host keeps score), camera fsm " + (gCam ? "found" : "MISSING") + ", muscles " + f0.rbs.Length + "/" + f1.rbs.Length);
         }
 

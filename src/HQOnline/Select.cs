@@ -16,7 +16,10 @@
 // Sides, as in the game's own versus mode: while the host's first "press a button" prompt is up,
 // the first seated player to press anything takes the left side (P1); Rotation.SwapSides moves
 // them there if needed. A remote player's press (or any press while the host has no seat) answers
-// the host's prompt too, so nobody waits for the host.
+// the host's prompt too, so nobody waits for the host. The game asks only once: coming straight
+// from a fight (the next pair) it skipped the prompt, so nobody could claim a side up to 0.13.3.
+// OnSceneLoaded makes it ask again. Should there be no prompt all the same, or should the host have
+// answered it without having a seat, the first press on the screen itself decides.
 // Guest: opens the same screen when the host does. Its "press a button" prompt is answered at
 // once ("cancel" = the game's keyboard path, no controller is assigned): up to 0.12.5 the guest
 // had to press a button first, the cursors only followed the host after that and the press itself
@@ -52,14 +55,14 @@ namespace HQOnline
         static bool Online(SteamLink net) { return NetInput.Online(net); }
 
         // ---------- sides: the first to press takes the left ----------
-        static bool claimOpen;
+        static bool claimOpen, promptSeen;
         static readonly int[] pressBase = new int[2];
         static int hostPressBase;
 
         static void OpenClaim(SteamLink net)
         {
-            claimOpen = true;
-            pressBase[0] = NetInput.Presses(0); pressBase[1] = NetInput.Presses(1); hostPressBase = Match.HostPresses;
+            claimOpen = true; promptSeen = false;
+            PressesFromHere();
             if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid())
             {
                 string msg = Rotation.Name(net, Rotation.Seat[0]) + " vs " + Rotation.Name(net, Rotation.Seat[1]) + ": press any button. The first to press plays on the left (P1).";
@@ -67,21 +70,39 @@ namespace HQOnline
             }
         }
 
-        // Host, every frame while the first prompt is up (or just left).
-        static void ClaimUpdate(SteamLink net, bool promptUp)
+        static void PressesFromHere()
+        {
+            pressBase[0] = NetInput.Presses(0); pressBase[1] = NetInput.Presses(1); hostPressBase = Match.HostPresses;
+        }
+
+        // The controller FSM has not come to the prompt yet (its states before ListenToButton).
+        static bool BeforePrompt(string state)
+        {
+            return string.IsNullOrEmpty(state) || state == "WasHereBefore?" || state == "Rewired Get Controller Count" || state == "Wait" || state == "IsAI On The Left?";
+        }
+
+        // Host, every frame on this screen until a side is claimed.
+        static void ClaimUpdate(SteamLink net, string prompt)
         {
             if (!claimOpen) return;
+            bool promptUp = prompt == "ListenToButton";
+            if (!promptSeen)
+            {
+                if (BeforePrompt(prompt)) return;
+                // Presses during the loading screen do not count.
+                if (promptUp) { promptSeen = true; PressesFromHere(); return; }
+            }
             int hs = Rotation.HostSeat(net), claimer = -1;
             bool hostPressed = Match.HostPresses != hostPressBase;
             for (int s = 0; s < 2 && claimer < 0; s++)
                 if (s != hs && Rotation.Seat[s].IsValid() && NetInput.Presses(s) != pressBase[s]) claimer = s;
             if (claimer < 0 && hostPressed && hs >= 0) claimer = hs;
-            if (claimer < 0 && promptUp) return;
+            if (claimer < 0 && promptSeen && !promptUp && hs >= 0) claimer = hs;   // the prompt went: the host pressed
+            if (claimer < 0) return;
             claimOpen = false;
-            if (claimer < 0 && hs >= 0 && Rotation.Seat[1 - hs].IsValid()) claimer = hs;   // the prompt went: the host pressed
             if (claimer == 1 && Rotation.Seat[0].IsValid()) Rotation.SwapSides(net, Rotation.Name(net, Rotation.Seat[1]) + " pressed first");
-            if (claimer >= 0) Log(Rotation.Name(net, Rotation.Seat[0]) + " pressed first: left side (P1)");
-            if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid() && claimer >= 0)
+            Log(Rotation.Name(net, Rotation.Seat[0]) + " pressed first: left side (P1)");
+            if (Rotation.Seat[0].IsValid() && Rotation.Seat[1].IsValid())
             {
                 string msg = Rotation.Name(net, Rotation.Seat[0]) + " plays left (P1), " + Rotation.Name(net, Rotation.Seat[1]) + " right (P2).";
                 Hud.Banner(msg, 4f); Hud.SendBanner(net, msg, 4f);
@@ -90,12 +111,21 @@ namespace HQOnline
             if (promptUp && assign && claimer != hs) { assign.SendEvent("cancel"); Log("host's controller prompt answered (cancel)"); }
         }
 
+        static string NextScene { get { var v = FsmVariables.GlobalVariables.FindFsmString("NewLevelName"); return v != null ? v.Value : null; } }
+
         public static void OnSceneLoaded(SteamLink net, string name)
         {
             bool wasGuestHere = guestHere;
             linked = false; assign = null; guestHere = false; skips = 0; hostP1 = hostP2 = null; claimOpen = false;
             if (waitingShown || wasGuestHere) { waitingShown = false; if (Plugin.Inst != null) Plugin.Inst.Say("", 0f); }
             bool host = Online(net) && net.Role == NetRole.Host;
+            // Host, on the way to this screen: the game shows its "press a button" prompt only while
+            // hasAssignedControls is false, and it stays true from one fight to the next.
+            if (host && (name == Scene || (name == LoadingScene && NextScene == Scene)))
+            {
+                var asked = FsmVariables.GlobalVariables.FindFsmBool("hasAssignedControls");
+                if (asked != null) asked.Value = false;
+            }
             if (name == Scene)
             {
                 guestOpening = false;
@@ -206,7 +236,7 @@ namespace HQOnline
             if (host)
             {
                 if (Rotation.HostSeat(net) >= 0) Match.SampleHostLocal(net);
-                ClaimUpdate(net, prompt == "ListenToButton");
+                ClaimUpdate(net, prompt);
             }
             // Guest: its own "press a button" prompt only holds the screen up; nothing it assigns
             // is used (the guest's input is read from all its controllers). "cancel" is the game's

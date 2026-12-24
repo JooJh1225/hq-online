@@ -145,6 +145,7 @@ The pair and the line are also shown in the debug overlay (F11).
 |---|---|
 | F5 | Host: skip the turn of the AFK player (fight or character select). `SkipTurn=` in `HQOnline/keys.txt` |
 | F6 | Friend: flip the sidestep (up/down) direction if it feels reversed |
+| F8 | The game's own key: see the fight from the other side. Your directions follow your own camera; the other player's stay as they are |
 | F11 | Debug overlay (connection, input, recent log). Change it with `Overlay=` in `HQOnline/keys.txt`; it was F7 before 0.12.5, which clashed with the game's camera mode |
 | Home | Friend: turn render-time pose smoothing off/on (on by default) |
 
@@ -415,6 +416,7 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 |---|---|
 | F5 | 방장: AFK 선수 차례 건너뛰기(경기·캐릭터 선택 중). `HQOnline/keys.txt`의 `SkipTurn=` |
 | F6 | 친구: 옆걸음(위/아래) 방향이 반대로 느껴질 때 뒤집기 |
+| F8 | 게임 자체 키: 반대편에서 보기. 내 입력 방향은 내 카메라에 맞춰지고 상대 입력은 그대로입니다 |
 | F11 | 디버그 화면(연결 상태, 입력, 최근 기록). `HQOnline/keys.txt`의 `Overlay=`로 바꿀 수 있습니다. 0.12.5 전에는 F7이었는데 게임의 카메라 모드 키와 겹쳤습니다 |
 | Home | 친구: 렌더 직전 자세 반영 끄기/켜기 (기본 켜짐) |
 
