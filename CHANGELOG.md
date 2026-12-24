@@ -14,9 +14,17 @@
   picks again.
 - No word from the picker's game in 15 seconds (an older HQ Online, or it left): the host picks.
   No pick in 45 seconds: Random.
+- Ping, packet loss and input delay of the two players fighting now, each with the name: P1 in the
+  lower left corner, P2 in the lower right, on every screen in the lobby (spectators too). They
+  follow the seats when players take turns. Up to now the host saw the ping and loss of the first
+  member who joined, whoever was fighting, and with two members fighting their input delays shared
+  one number.
+- The top right keeps FPS and the waiting line; someone watching also sees their own ping and loss
+  there.
 
-Network version: 13 (unchanged). Plays with 0.13.x; a 0.13.x member stays on the character
-select while the stage is picked, as before, and a 0.13.x player cannot be the picker.
+Network version: 13 (unchanged; new messages 29 and 30-32, which older versions ignore). Plays with
+0.13.x. A 0.13.x member stays on the character select while the stage is picked, as before, and
+cannot be the picker; it sees the lower-corner numbers only when the host has 0.14.0 and so does it.
 
 ## 0.13.3
 

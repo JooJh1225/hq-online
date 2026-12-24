@@ -175,8 +175,11 @@ namespace HQOnline
             if (type == Msg.Input && net.Role == NetRole.Host) HostReceive(net, r);
             else if (type == Msg.Lat && net.Role == NetRole.Host)
             {
-                FriendLatAvg = r.RU16(); FriendLatMax = r.RU16(); FriendLatAt = Now;
-                fSum5 += FriendLatAvg; fN5++; if (FriendLatAvg < fMin5) fMin5 = FriendLatAvg; if (FriendLatMax > fMax5) fMax5 = FriendLatMax;
+                int seat = Rotation.SeatOf(net.From);
+                if (seat < 0) return;
+                int avg = r.RU16(), max = r.RU16();
+                recv[seat].LatAvg = avg; recv[seat].LatAt = Now;
+                fSum5 += avg; fN5++; if (avg < fMin5) fMin5 = avg; if (max > fMax5) fMax5 = max;
             }
         }
 
@@ -303,8 +306,8 @@ namespace HQOnline
         static float latSum, latMax, latMin = 1e9f, latSum5, latMax5, latMin5 = 1e9f, nextLatReport;
         static int latN, latN5;
         public static int LatAvg = -1, LatMaxShown = -1;            // guest, last second
-        public static int FriendLatAvg = -1, FriendLatMax = -1;     // host, as the guest reported it
-        public static float FriendLatAt = -100f;
+        // Host: the input delay the member in this seat reported in the last 3 s, else -1.
+        public static int SeatLat(int seat) { var x = recv[seat]; return Now - x.LatAt < 3f ? x.LatAvg : -1; }
 
         public static void GuestShown(uint ack)
         {
@@ -361,7 +364,9 @@ namespace HQOnline
             public float PressAt = -1f;   // last new button press (AFK skip, Rotation.SkipAfk)
             public int Presses;           // new presses so far (who presses first, Select.cs)
             public float SeatAt = -1f;    // when this seat last changed hands (a new player is not AFK yet)
-            public void Clear() { HaveFirst = false; Stale = false; LastAt = -1f; Feed.Clear(); Latest.Forget(); }
+            public int LatAvg = -1;       // input delay this seat's player reported (Msg.Lat)
+            public float LatAt = -100f;
+            public void Clear() { HaveFirst = false; Stale = false; LastAt = -1f; LatAt = -100f; Feed.Clear(); Latest.Forget(); }
         }
         static readonly Recv[] recv = { new Recv(), new Recv() };
         public static InputFeed Feed { get { return recv[1].Feed; } }        // what P2 reads on the host

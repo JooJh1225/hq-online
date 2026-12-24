@@ -1,4 +1,5 @@
-// FPS, ping and packet loss in the top right corner during an online fight, in the game's own font.
+// During an online fight, in the game's own font: this game's FPS in the top right corner, and the
+// ping, packet loss and input delay of the two players fighting now in the lower corners (NetStats).
 // And the banner: a big line at the top centre for a few seconds (who fights next, who won, a
 // skipped turn), on every screen in the lobby: the host shows it and sends it (Msg.Banner).
 //
@@ -13,6 +14,8 @@ namespace HQOnline
     {
         static GameObject root;
         static Text text;
+        static readonly Text[] corner = new Text[2];   // P1 lower left, P2 lower right
+        const int MaxName = 18;
         static Font font;
         static float next, fontTry;
         static int frames;
@@ -31,8 +34,14 @@ namespace HQOnline
             if (!f || (fromMenu && font == f)) return;
             font = f; fromMenu = true;
             Boot.Log("[hud] font from the main menu: " + f.name);
-            if (text) text.font = f;
+            SetFont(f);
             if (banner) banner.font = f;
+        }
+
+        static void SetFont(Font f)
+        {
+            if (text) text.font = f;
+            foreach (var c in corner) if (c) c.font = f;
         }
 
         static bool Builtin(Font f) { return !f || f.name == "Arial" || f.name.StartsWith("Legacy"); }
@@ -51,7 +60,7 @@ namespace HQOnline
             foreach (var kv in count) if (kv.Value > best) { best = kv.Value; font = kv.Key; }
             if (!font) return;
             Boot.Log("[hud] font: " + font.name + " (" + best + " texts)");
-            if (text) text.font = font;
+            SetFont(font);
             if (banner) banner.font = font;
         }
 
@@ -67,22 +76,33 @@ namespace HQOnline
             scaler.referenceResolution = new Vector2(1920f, 1080f);
             scaler.matchWidthOrHeight = 1f;
 
-            var go = new GameObject("Stats", typeof(RectTransform));
+            // below the score board (it overlapped at -16)
+            text = Line("Stats", new Vector2(1f, 1f), new Vector2(-24f, -190f), TextAnchor.UpperRight, 30);
+            corner[0] = Line("P1", new Vector2(0f, 0f), new Vector2(24f, 16f), TextAnchor.LowerLeft, 26);
+            corner[1] = Line("P2", new Vector2(1f, 0f), new Vector2(-24f, 16f), TextAnchor.LowerRight, 26);
+        }
+
+        // One line of text in a corner of the screen.
+        static Text Line(string name, Vector2 at, Vector2 offset, TextAnchor align, int size)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
             go.transform.SetParent(root.transform, false);
             var rt = (RectTransform)go.transform;
-            rt.anchorMin = rt.anchorMax = rt.pivot = new Vector2(1f, 1f);
-            rt.anchoredPosition = new Vector2(-24f, -190f);   // below the score board (it overlapped at -16)
+            rt.anchorMin = rt.anchorMax = rt.pivot = at;
+            rt.anchoredPosition = offset;
             rt.sizeDelta = new Vector2(900f, 50f);
-            text = go.AddComponent<Text>();
-            text.alignment = TextAnchor.UpperRight;
-            text.fontSize = 30;
-            text.color = new Color(1f, 1f, 1f, 0.9f);
-            text.raycastTarget = false;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.font = font ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var t = go.AddComponent<Text>();
+            t.alignment = align;
+            t.fontSize = size;
+            t.supportRichText = false;   // player names
+            t.color = White;
+            t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            t.font = font ? font : Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var outline = go.AddComponent<Outline>();
             outline.effectColor = new Color(0f, 0f, 0f, 0.8f);
             outline.effectDistance = new Vector2(2f, -2f);
+            return t;
         }
 
         // ---------- banner ----------
@@ -177,16 +197,46 @@ namespace HQOnline
             float span = Time.unscaledTime - since;
             int fps = span > 0f ? Mathf.RoundToInt(frames / span) : 0;
             frames = 0; since = Time.unscaledTime; next = since + 0.5f;
-            int ping = net.SteamPing >= 0 ? net.SteamPing : (net.RttMs >= 0 ? Mathf.RoundToInt(net.RttMs) : -1);
-            float loss = net.QualLocal < 0f ? 0f : Mathf.Max(0f, Mathf.Max(1f - net.QualLocal, 1f - net.QualRemote));
-            string pingText = ping >= 0 ? ping + " ms" : "-";
-            // INPUT: on the guest its own measured delay; on the host the guest's, as reported.
-            int inp = net.Role == NetRole.Guest ? NetInput.LatAvg : (Time.realtimeSinceStartup - NetInput.FriendLatAt < 3f ? NetInput.FriendLatAvg : -1);
-            string inpText = inp >= 0 ? "    " + (net.Role == NetRole.Guest ? "INPUT " : "P2 INPUT ") + inp + " ms" : "";
-            if (net.Watching || (net.Role == NetRole.Host && Rotation.HostSeat(net) < 0)) inpText = "    WATCHING";
-            if (Rotation.Line.Count > 0) inpText += "    " + Rotation.Line.Count + " WAITING";
-            text.text = "FPS " + fps + "    PING " + pingText + "    LOSS " + Mathf.RoundToInt(loss * 100f) + "%" + inpText;
-            text.color = fps < 50 || ping > 120 || loss >= 0.03f ? new Color(1f, 0.75f, 0.4f, 0.95f) : new Color(1f, 1f, 1f, 0.9f);
+            bool players = NetStats.Fresh;
+            for (int s = 0; s < 2; s++) ShowPlayer(net, s, players);
+
+            // This game's own connection: a seated member's is in its corner already, and the host
+            // has none of its own. Without the players' numbers (a host up to 0.13.3) a member still
+            // gets its own here, input delay included.
+            bool guest = net.Role == NetRole.Guest;
+            string line = "FPS " + fps;
+            bool bad = fps < 50;
+            if (guest && (net.Watching || !players))
+            {
+                int ping = net.SteamPing >= 0 ? net.SteamPing : (net.RttMs >= 0 ? Mathf.RoundToInt(net.RttMs) : -1);
+                int loss = SteamLink.LossPercent(net.QualLocal, net.QualRemote);
+                line += "    PING " + NetStats.Text(ping, " ms") + "    LOSS " + NetStats.Text(loss, "%");
+                if (!net.Watching && NetInput.LatAvg >= 0) line += "    INPUT " + NetInput.LatAvg + " ms";
+                bad |= Bad(ping, loss);
+            }
+            if (net.Watching || (net.Role == NetRole.Host && Rotation.HostSeat(net) < 0)) line += "    WATCHING";
+            if (Rotation.Line.Count > 0) line += "    " + Rotation.Line.Count + " WAITING";
+            text.text = line;
+            text.color = bad ? Orange : White;
+        }
+
+        static readonly Color Orange = new Color(1f, 0.75f, 0.4f, 0.95f), White = new Color(1f, 1f, 1f, 0.9f);
+        static bool Bad(int ping, int loss) { return ping > 120 || loss >= 3; }
+
+        // P1 in the lower left corner, P2 in the lower right: whoever has the seat now.
+        static void ShowPlayer(SteamLink net, int seat, bool show)
+        {
+            var t = corner[seat];
+            var id = Rotation.Seat[seat];
+            show &= id.IsValid();
+            if (t.enabled != show) t.enabled = show;
+            if (!show) return;
+            string name = Rotation.Name(net, id) ?? "";
+            if (name.Length > MaxName) name = name.Substring(0, MaxName - 1).TrimEnd() + "...";
+            if (NetStats.IsHost(net, id)) { t.text = name + "    HOST"; t.color = White; return; }
+            var st = NetStats.Of(seat);
+            t.text = name + "    PING " + NetStats.Text(st.Ping, " ms") + "    LOSS " + NetStats.Text(st.Loss, "%") + "    INPUT " + NetStats.Text(st.Input, " ms");
+            t.color = Bad(st.Ping, st.Loss) ? Orange : White;
         }
     }
 }

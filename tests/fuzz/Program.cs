@@ -82,6 +82,14 @@ static class Program
         var lw = new Wire(16); lw.Str(new string('x', Wire.MaxString + 10));
         var lr = new Wire(lw.Buf) { Len = lw.Pos };
         Check(lr.RStr().Length == Wire.MaxString, "long string cut to MaxString");
+        // Players' numbers: known values, unknown (-1) and out-of-range ones.
+        var sw = new Wire(8);
+        Rules.WriteStats(sw, new[] { new SeatStat { Id = 76561198000000001UL, Ping = 45, Loss = 3, Input = 82 }, new SeatStat { Id = 76561198000000002UL, Ping = -1, Loss = -1, Input = 100000 } });
+        var sr = new Wire(sw.Buf) { Len = sw.Pos };
+        Rules.ReadStats(sr, stats);
+        Check(sr.Left == 0, "Left after stats");
+        Check(stats[0].Id == 76561198000000001UL && stats[0].Ping == 45 && stats[0].Loss == 3 && stats[0].Input == 82, "stats P1");
+        Check(stats[1].Id == 76561198000000002UL && stats[1].Ping == -1 && stats[1].Loss == -1 && stats[1].Input == 0xFFFE, "stats P2 unknown and clamped");
     }
 
     static string RandomString(int n)
@@ -124,6 +132,7 @@ static class Program
     // ---------- 3 ----------
     static readonly List<GlobalValue> globals = new List<GlobalValue>();
     static readonly ulong[] seats = new ulong[2];
+    static readonly SeatStat[] stats = new SeatStat[2];
     static readonly List<ulong> line = new List<ulong>(), spec = new List<ulong>();
 
     // Valid messages to start mutating from.
@@ -176,6 +185,7 @@ static class Program
         {
             new KeyValuePair<string, Action<Wire>>("globals", r => { Rules.ReadGlobals(r, globals); foreach (var g in globals) Rules.ValueOk(g); }),
             new KeyValuePair<string, Action<Wire>>("seats", r => Rules.ReadSeats(r, seats, line, spec)),
+            new KeyValuePair<string, Action<Wire>>("stats", r => { Rules.ReadStats(r, stats); foreach (var s in stats) Check(s.Loss >= -1 && s.Loss <= 100 && s.Ping >= -1 && s.Input >= -1, "stats: out of range"); }),
             new KeyValuePair<string, Action<Wire>>("primitives", r => { while (r.Left > 0) { switch (r.RU8() % 9) { case 0: r.RStr(); break; case 1: r.RU32(); break; case 2: r.RF64(); break; case 3: r.RV3(); break; case 4: r.RQ16(); break; case 5: r.RCount(4, 64); break; case 6: r.RFinite(); break; case 7: r.RU64(); break; default: r.RV16(8000f); break; } } }),
         };
         var seeds = new List<byte[]> { ValidGlobals(), ValidSeats() };

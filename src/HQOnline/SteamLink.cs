@@ -48,7 +48,8 @@ namespace HQOnline
         public const byte Banner = 26;    // host -> all, channel 1: Str text, U8 seconds: a big line at the top of the screen (who fights next)
         public const byte ReadyUp = 27;   // seated member -> host, channel 1: U8 1 = ready to fight, 0 = not ready
         public const byte ReadyState = 28; // host -> all, channel 1: U8 bit 0 P1 ready, bit 1 P2 ready, bit 2 Ready is on; U8 seconds left (255 = no timer)
-        // 30-34: the stage select for everyone (Stage.cs). 29 is kept for the connection stats.
+        public const byte Stats = 29;     // host -> all, channel 0: ping, loss and input delay of P1 and P2, once a second (NetStats)
+        // 30-34: the stage select for everyone (Stage.cs).
         public const byte StageOpen = 30;  // host -> all, channel 1: U32 low, U32 high: who picks the stage (0 = the host); the host is on LevelSelect
         public const byte StageHover = 31; // picker -> host -> all, channel 1: Str stage button the picker highlights
         public const byte StagePick = 32;  // picker -> host: Str stage button; host -> all: U8 1 = picked, 0 = cannot be picked here, Str button
@@ -123,28 +124,39 @@ namespace HQOnline
             return w != null ? w.Proto : -1;
         }
 
-        // Steam's ping to a member we have a session with, -1 if unknown. Asked at most once a second each.
-        readonly System.Collections.Generic.Dictionary<ulong, System.Collections.Generic.KeyValuePair<float, int>> pings = new System.Collections.Generic.Dictionary<ulong, System.Collections.Generic.KeyValuePair<float, int>>();
-        public int PingTo(CSteamID id)
+        // Steam's ping (ms) and packet loss (%, the worse direction) to a member we have a session
+        // with, -1 if unknown. Asked at most once a second each.
+        struct Link { public float At; public int Ping, Loss; }
+        readonly System.Collections.Generic.Dictionary<ulong, Link> links = new System.Collections.Generic.Dictionary<ulong, Link>();
+        public int PingTo(CSteamID id) { int ping, loss; LinkTo(id, out ping, out loss); return ping; }
+        public void LinkTo(CSteamID id, out int ping, out int loss)
         {
-            if (fakes.Contains(id)) return 0;
-            if (!Ready || !statsOk || ProtoOf(id) < 0) return -1;
-            if (id == Peer && SteamPing >= 0) return SteamPing;
+            ping = loss = -1;
+            if (fakes.Contains(id)) { ping = loss = 0; return; }
+            if (!Ready || !statsOk || ProtoOf(id) < 0) return;
             float now = Time.realtimeSinceStartup;
-            System.Collections.Generic.KeyValuePair<float, int> c;
-            if (pings.TryGetValue(id.m_SteamID, out c) && now - c.Key < 1f) return c.Value;
-            int ms = -1;
+            Link c;
+            if (links.TryGetValue(id.m_SteamID, out c) && now - c.At < 0.9f) { ping = c.Ping; loss = c.Loss; return; }
             try
             {
                 var ident = Identity(id);
                 SteamNetConnectionInfo_t info;
                 SteamNetConnectionRealTimeStatus_t st;
                 if (SteamNetworkingMessages.GetSessionConnectionInfo(ref ident, out info, out st) == ESteamNetworkingConnectionState.k_ESteamNetworkingConnectionState_Connected)
-                    ms = st.m_nPing;
+                {
+                    ping = st.m_nPing;
+                    loss = LossPercent(st.m_flConnectionQualityLocal, st.m_flConnectionQualityRemote);
+                }
             }
-            catch (Exception) { ms = -1; }
-            pings[id.m_SteamID] = new System.Collections.Generic.KeyValuePair<float, int>(now, ms);
-            return ms;
+            catch (Exception) { ping = loss = -1; }
+            links[id.m_SteamID] = new Link { At = now, Ping = ping, Loss = loss };
+        }
+
+        // Loss is 1 - quality (Steam's packet delivery estimate, negative while unknown).
+        public static int LossPercent(float local, float remote)
+        {
+            float q = local < 0f ? remote : remote < 0f ? local : Mathf.Min(local, remote);
+            return q < 0f ? -1 : Mathf.RoundToInt((1f - Mathf.Clamp01(q)) * 100f);
         }
         public string Me = "";
         public NetRole Role = NetRole.None;

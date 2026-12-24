@@ -152,13 +152,16 @@ The fight uses each player's own controls from Options > Rebind Controls.
 
 ### On-screen numbers
 
-During an online fight the top right shows:
+During an online fight the lower left corner shows P1's numbers and the lower right P2's, on every
+screen in the lobby. They follow the seats when players take turns.
 
-- **FPS** — this game's frame rate.
-- **PING** — round trip to the other player through Steam, in ms.
-- **LOSS** — packets lost, in %.
-- **INPUT** (friend) / **P2 INPUT** (host) — how much later the friend's input shows on the
-  friend's screen than it would offline.
+- **PING** — round trip between that player and the host through Steam, in ms.
+- **LOSS** — packets lost between them, in %.
+- **INPUT** — how much later that player's input shows on their own screen than it would offline.
+- **HOST** — this player hosts: no connection in between.
+
+The top right shows **FPS** (this game's frame rate) and how many are waiting; someone watching also
+sees their own **PING** and **LOSS** there.
 
 The text turns orange below 50 FPS, above 120 ms ping or at 3% loss.
 
@@ -419,12 +422,14 @@ Remote Play Together와 Parsec은 방장 화면을 영상으로 친구에게 보
 
 ### 화면 표시
 
-온라인 대전 중 오른쪽 위에 다음이 표시됩니다.
+온라인 대전 중 왼쪽 아래에 P1, 오른쪽 아래에 P2의 수치가 로비의 모든 화면에 표시됩니다. 선수가 교대되면 함께 바뀝니다.
 
-- **FPS**: 내 게임의 프레임
-- **PING**: Steam을 거친 상대와의 왕복 시간(ms)
-- **LOSS**: 잃어버린 패킷 비율(%)
-- **INPUT**(친구) / **P2 INPUT**(방장): 친구의 입력이 오프라인보다 얼마나 늦게 친구 화면에 반영되는지
+- **PING**: 그 선수와 방장 사이의 Steam 왕복 시간(ms)
+- **LOSS**: 둘 사이에서 잃어버린 패킷 비율(%)
+- **INPUT**: 그 선수의 입력이 오프라인보다 얼마나 늦게 본인 화면에 반영되는지
+- **HOST**: 방장인 선수(중간 연결 없음)
+
+오른쪽 위에는 **FPS**(내 게임의 프레임)와 대기 인원이 표시되고, 관전 중이면 내 **PING**과 **LOSS**도 표시됩니다.
 
 FPS 50 미만, 핑 120ms 초과, 손실 3% 이상이면 주황색으로 바뀝니다.
 

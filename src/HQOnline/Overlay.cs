@@ -41,9 +41,9 @@ namespace HQOnline
               .Append(net.Watching ? "  (watching)" : net.Role == NetRole.Host && net.WatcherNames.Length > 0 ? "  also here: " + net.WatcherNames : "")
               .Append(Rotation.Text(net).Length > 0 ? "\nseats: " + Rotation.Text(net) : "");
             sb.Append("\n").Append(net.StatsLine());
+            if (Match.Linked) sb.Append("\n").Append(NetStats.Line(net));
             sb.Append("\nInput ");
-            sb.Append("delay ").Append(net.Role == NetRole.Guest ? NetInput.LatAvg + " ms (max " + NetInput.LatMaxShown + ")" : NetInput.FriendLatAvg + " ms (max " + NetInput.FriendLatMax + ", friend's)").Append("  ");
-            if (net.Role == NetRole.Guest) { sb.Append("sent ").Append(NetInput.SentPerSec).Append("/s: "); Sample(sb, NetInput.guestSample); }
+            if (net.Role == NetRole.Guest) { sb.Append("delay ").Append(NetInput.LatAvg).Append(" ms (max ").Append(NetInput.LatMaxShown).Append(")  "); sb.Append("sent ").Append(NetInput.SentPerSec).Append("/s: "); Sample(sb, NetInput.guestSample); }
             else if (net.Role == NetRole.Host)
             {
                 sb.Append("from friend ").Append(NetInput.RecvPerSec).Append("/s, last ")
