@@ -29,6 +29,9 @@ namespace HQOnline
         public readonly sbyte[] Axis = new sbyte[Count];
         public readonly bool[] Held = new bool[Count];
         public readonly byte[] Down = new byte[Count], Dbl = new byte[Count], Neg = new byte[Count];
+        // This player's camera shows the fight from the other side (F8, InputSwap.SyncViews). On the
+        // wire: bit 1 of the first action's held byte, which versions up to 0.13.3 ignore.
+        public bool Reversed;
         bool have;   // counters hold a real previous value (for Read)
 
         // Reads local Rewired players 0 and 1 together. If feed is given, it is updated like the
@@ -41,6 +44,8 @@ namespace HQOnline
             var p0 = ReInput.players.GetPlayer(0);
             var p1 = ReInput.players.GetPlayer(1);
             bool edge = false, used0 = false, used1 = false;
+            Reversed = InputSwap.LocalReversed;
+            if (feed != null) feed.Reversed = Reversed;
             for (int i = 0; i < N; i++)
             {
                 var a = Actions[i];
@@ -83,7 +88,7 @@ namespace HQOnline
         {
             for (int i = 0; i < N; i++)
             {
-                w.U8((byte)Axis[i]); w.U8((byte)(Held[i] ? 1 : 0));
+                w.U8((byte)Axis[i]); w.U8((byte)((Held[i] ? 1 : 0) | (i == 0 && Reversed ? 2 : 0)));
                 w.U8(Down[i]); w.U8(Dbl[i]); w.U8(Neg[i]);
             }
         }
@@ -98,7 +103,9 @@ namespace HQOnline
             {
                 var a = Actions[i];
                 sbyte ax = (sbyte)r.RU8();
-                bool held = (r.RU8() & 1) != 0;
+                byte flags = r.RU8();
+                bool held = (flags & 1) != 0;
+                if (i == 0) { Reversed = (flags & 2) != 0; if (feed != null) feed.Reversed = Reversed; }
                 byte dn = r.RU8(), db = r.RU8(), ng = r.RU8();
                 if (have && (dn != Down[i] || db != Dbl[i] || ng != Neg[i])) pressed = true;
                 if (feed != null)
@@ -120,6 +127,7 @@ namespace HQOnline
 
         public void CopyTo(InputSample o)
         {
+            o.Reversed = Reversed;
             Array.Copy(Axis, o.Axis, N); Array.Copy(Held, o.Held, N);
             Array.Copy(Down, o.Down, N); Array.Copy(Dbl, o.Dbl, N); Array.Copy(Neg, o.Neg, N);
         }
@@ -127,6 +135,7 @@ namespace HQOnline
         // Applies this sample to a feed, pulsing where counters differ from prev; then prev = this.
         public void ApplyTo(InputFeed feed, InputSample prev, bool prevValid)
         {
+            feed.Reversed = Reversed;
             for (int i = 0; i < N; i++)
             {
                 var a = Actions[i];

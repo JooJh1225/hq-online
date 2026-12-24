@@ -1,5 +1,18 @@
 # Changelog
 
+## Next version: sides and F8
+
+- Fix: the first to press takes the left side after a fight too. Going straight from a fight to the
+  character select, the game skipped its "press a button" prompt, so the message came up but nobody
+  could claim a side. It asks again now, and presses during the loading screen do not count. Only
+  the host needs the new version for this.
+- Fix: F8 (the game's camera from the other side) turns around only the directions of the player who
+  pressed it. Up to now the host's F8 turned the other player's directions around too, high and low
+  guards included, and a friend's F8 turned the picture but not the friend's directions. The host
+  and the player who uses F8 both need the new version.
+
+Network version: 13 (unchanged).
+
 ## 0.13.3
 
 - After a fight with the next pair coming up (Winner Stays), everyone goes straight to the

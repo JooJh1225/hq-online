@@ -33,6 +33,10 @@ namespace HQOnline
         readonly Dictionary<string, Edge> dbl = new Dictionary<string, Edge>();
         readonly Dictionary<string, Edge> negDbl = new Dictionary<string, Edge>();
 
+        // This player's own screen shows the fight from the other side (the game's F8). The game
+        // turns the player's directions around for it: InputSwap.SyncViews.
+        public bool Reversed;
+
         public void SetAxis(string a, float v) { axes[a] = v; }
         public void SetHeld(string a, bool v) { held[a] = v; }
         public void PulseDown(string a) { Pulse(Get(down, a)); }
@@ -102,6 +106,71 @@ namespace HQOnline
             foreach (var pf in PlayMakerFSM.FsmList)
                 if (pf && roots.Contains(pf.transform.root)) r.Add(pf);
             return r;
+        }
+
+        // ---------- camera seen from the other side (the game's F8), per player ----------
+        // F8 (or the game's side swaps option) turns this PC's camera around and sets the global
+        // isCameraReversed. Each fighter's input FSMs look at it to turn the directions around, and
+        // its AttackFSM to choose the high or low guard. One PC is one player in the game's own
+        // versus mode; online the host's game runs both fighters, so the host's F8 turned the other
+        // player's directions around too, and a friend's F8 turned only the friend's picture. Here
+        // each fighter reads its own player's camera instead, which comes with the input
+        // (InputSample.Reversed). The camera and the score display keep reading the global.
+        const string ReversedName = "isCameraReversed";
+        static readonly FsmBool[] views = { new FsmBool("HQOnlineReversedP1"), new FsmBool("HQOnlineReversedP2") };
+
+        public static bool LocalReversed
+        {
+            get { var v = FsmVariables.GlobalVariables.FindFsmBool(ReversedName); return v != null && v.Value; }
+        }
+
+        // Every read of the global in the fighter's scripts gets that player's own value. Returns
+        // how many were changed.
+        public static int ApplyView(int playerId)
+        {
+            int n = 0;
+            foreach (var pf in FighterFsms(playerId))
+            {
+                if (!InScripts(pf.transform)) continue;   // not the blood and face cameras on the body
+                foreach (var st in pf.FsmStates)
+                {
+                    if (st.Actions == null) continue;
+                    foreach (var a in st.Actions)
+                    {
+                        if (a == null) continue;
+                        foreach (var f in a.GetType().GetFields(BindingFlags.Instance | BindingFlags.Public))
+                        {
+                            if (f.FieldType == typeof(FsmBool))
+                            {
+                                if (IsReversedGlobal(f.GetValue(a) as FsmBool)) { f.SetValue(a, views[playerId]); n++; }
+                            }
+                            else if (f.FieldType == typeof(FsmBool[]))
+                            {
+                                var arr = f.GetValue(a) as FsmBool[];
+                                for (int i = 0; arr != null && i < arr.Length; i++)
+                                    if (IsReversedGlobal(arr[i])) { arr[i] = views[playerId]; n++; }
+                            }
+                        }
+                    }
+                }
+            }
+            SyncViews();
+            return n;
+        }
+
+        static bool IsReversedGlobal(FsmBool b) { return b != null && b.Name == ReversedName; }
+
+        static bool InScripts(Transform t)
+        {
+            for (; t != null; t = t.parent) if (t.name.StartsWith("CharScripts")) return true;
+            return false;
+        }
+
+        // Every frame and physics step. Without a feed (offline) a fighter follows this PC's camera,
+        // as in the game itself.
+        public static void SyncViews()
+        {
+            for (int i = 0; i < views.Length; i++) views[i].Value = Feeds[i] != null ? Feeds[i].Reversed : LocalReversed;
         }
 
         // Swap every Rewired read in the FSM for its feed-aware twin. Returns how many were swapped.

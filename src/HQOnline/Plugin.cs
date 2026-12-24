@@ -100,6 +100,7 @@ namespace HQOnline
                 catch (Exception e) { netInputBroken = true; Error("online input stopped: " + e); Toast("online input stopped after an error, see HQOnline/hq-online.log"); }
             }
             Match.Update(Net);
+            InputSwap.SyncViews();
             SafeRun(() => Keys.Apply(Match.Linked), "keys");
             Keys.CaptureUpdate();
             MenuButton.Update();
@@ -123,7 +124,7 @@ namespace HQOnline
             if (Recording) SafeRun(RecordInput, "input");
         }
 
-        void FixedUpdate() { FramePerf.Step(); FramePerf.Enter(); if (afterPhysics == null) afterPhysics = StartCoroutine(AfterPhysics()); Net.ReceiveFast(); Match.FixedUpdate(Net); if (Recording) SafeRun(PollFsms, "fsm poll"); FramePerf.Exit(); }
+        void FixedUpdate() { FramePerf.Step(); FramePerf.Enter(); if (afterPhysics == null) afterPhysics = StartCoroutine(AfterPhysics()); Net.ReceiveFast(); Match.FixedUpdate(Net); InputSwap.SyncViews(); if (Recording) SafeRun(PollFsms, "fsm poll"); FramePerf.Exit(); }
         Coroutine afterPhysics;
         static readonly WaitForFixedUpdate waitFixed = new WaitForFixedUpdate();
 
