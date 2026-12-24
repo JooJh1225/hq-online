@@ -156,7 +156,7 @@ namespace HQOnline
             string scene = SceneManager.GetActiveScene().name;
             if (type == Msg.SelClose)
             {
-                if (scene == Scene && !Match.GuestInMatch) { Log("host went back to the main menu: following (still in the lobby)"); followingHost = true; SceneManager.LoadScene(MenuScene, LoadSceneMode.Single); }
+                if ((scene == Scene || scene == Stage.Scene) && !Match.GuestInMatch) { Log("host went back to the main menu: following (still in the lobby)"); followingHost = true; SceneManager.LoadScene(MenuScene, LoadSceneMode.Single); }
                 return;
             }
             if (type != Msg.SelOpen) return;

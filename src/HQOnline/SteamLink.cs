@@ -48,6 +48,10 @@ namespace HQOnline
         public const byte Banner = 26;    // host -> all, channel 1: Str text, U8 seconds: a big line at the top of the screen (who fights next)
         public const byte ReadyUp = 27;   // seated member -> host, channel 1: U8 1 = ready to fight, 0 = not ready
         public const byte ReadyState = 28; // host -> all, channel 1: U8 bit 0 P1 ready, bit 1 P2 ready, bit 2 Ready is on; U8 seconds left (255 = no timer)
+        // 30-34: the stage select for everyone (Stage.cs). 29 is kept for the connection stats.
+        public const byte StageOpen = 30;  // host -> all, channel 1: U32 low, U32 high: who picks the stage (0 = the host); the host is on LevelSelect
+        public const byte StageHover = 31; // picker -> host -> all, channel 1: Str stage button the picker highlights
+        public const byte StagePick = 32;  // picker -> host: Str stage button; host -> all: U8 1 = picked, 0 = cannot be picked here, Str button
         // bump when the wire format changes (11: Ready/Go start barrier; 12: lobby with watchers, seat in Hello;
         // 13: kick, banner, checked messages, select snapshot on FsmFull)
         public const int Proto = 13;

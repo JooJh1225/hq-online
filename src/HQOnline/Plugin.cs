@@ -56,14 +56,15 @@ namespace HQOnline
                 SafeRun(() => AutoCapScene(s.name), "capture");
                 SafeRun(() => Match.OnSceneLoaded(Net, s.name), "match scene");
                 SafeRun(() => Select.OnSceneLoaded(Net, s.name), "character select");
+                SafeRun(() => Stage.OnSceneLoaded(Net, s.name), "stage select");
                 PauseSync.OnSceneLoaded();
                 FramePerf.SceneLoaded(s.name);
                 if (drive >= 0f) { drive = -1f; InputSwap.Feeds[1] = null; Info("P2 test drive stopped by scene load"); }
                 Note("scene loaded: " + s.name + " (" + m + ", build " + s.buildIndex + ")");
             };
-            Net.OnWatcherReady = who => { SafeRun(() => Select.WatcherJoined(Net, who), "watcher select"); SafeRun(() => Match.WatcherJoined(Net, who), "watcher match"); };
+            Net.OnWatcherReady = who => { SafeRun(() => Select.WatcherJoined(Net, who), "watcher select"); SafeRun(() => Match.WatcherJoined(Net, who), "watcher match"); SafeRun(() => Stage.WatcherJoined(Net, who), "watcher stage"); };
             Net.Seated = Rotation.IsSeated;
-            Net.OnMessage = (type, r, ch) => { NetInput.OnMessage(Net, type, r); if (type == Msg.Seats || type == Msg.Want || type == Msg.ReadyUp || type == Msg.ReadyState) Rotation.OnMessage(Net, type, r); else if (type == Msg.Banner) Hud.OnMessage(Net, r); else if (type >= Msg.SelOpen && type <= Msg.SelClose) Select.OnMessage(Net, type, r); else if (type >= Msg.Pause && type <= Msg.Note) PauseSync.OnMessage(Net, type, r); else Match.OnMessage(Net, type, r); };
+            Net.OnMessage = (type, r, ch) => { NetInput.OnMessage(Net, type, r); if (type == Msg.Seats || type == Msg.Want || type == Msg.ReadyUp || type == Msg.ReadyState) Rotation.OnMessage(Net, type, r); else if (type == Msg.Banner) Hud.OnMessage(Net, r); else if (type >= Msg.StageOpen && type <= Msg.StagePick) Stage.OnMessage(Net, type, r); else if (type >= Msg.SelOpen && type <= Msg.SelClose) Select.OnMessage(Net, type, r); else if (type >= Msg.Pause && type <= Msg.Note) PauseSync.OnMessage(Net, type, r); else Match.OnMessage(Net, type, r); };
             SafeRun(Net.Init, "steam init");
             Keys.Load();
             // Developer keys (F8 dump, F9 recording, F10 P2 test drive) are off in releases: F10
@@ -105,6 +106,7 @@ namespace HQOnline
             MenuButton.Update();
             SafeRun(() => Picker.Update(Net), "character pick");
             SafeRun(() => Select.Update(Net), "character select");
+            SafeRun(() => Stage.Update(Net), "stage select");
             SafeRun(() => PauseSync.Update(Net), "pause");
             AutoCapUpdate();
             if (Keys.OverlayKey != KeyCode.None && Keys.Capture < 0 && Input.GetKeyDown(Keys.OverlayKey)) TogglePanel();

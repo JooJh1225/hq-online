@@ -14,7 +14,8 @@
 //     (LobbyBrowser); selecting one joins it.
 //     Right: who is in the lobby in two lists, Players (P1, P2, then the waiting line) and
 //     Spectators, with ping and version. Anyone moves itself between the lists. The host also has
-//     "Turns:" (Winner Stays or Host Picks), and selecting a name turns the left column into that
+//     "Turns:" (Winner Stays or Host Picks), "Stage:" (who picks the stage: Host Picks, Loser
+//     Picks or Take Turns between P1 and P2; Stage.cs), and selecting a name turns the left column into that
 //     player's menu: Make P1, Make P2, Move to Spectators / Players, Skip Turn, Remove from Lobby
 //     (select twice to confirm) and Back (Rotation, SteamLink.Kick). With developer keys the host
 //     can add test players to try all of this alone (SteamLink.AddFake). Back, Esc or the pad's B
@@ -70,8 +71,8 @@ namespace HQOnline
         static readonly Steamworks.CSteamID[] rowIds = new Steamworks.CSteamID[MemberRows];
         static readonly List<KeyValuePair<string, Steamworks.CSteamID>> rows = new List<KeyValuePair<string, Steamworks.CSteamID>>();
         static readonly List<Steamworks.CSteamID> lobbyMembers = new List<Steamworks.CSteamID>();
-        static Text readyLabel, mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel, directLabel, turnsLabel, subMoveLabel, subKickLabel;
-        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn, publicBtn, findBtn, directBtn, turnsBtn, testBtn;
+        static Text readyLabel, mainLabel, statusLabel, inviteLabel, countLabel, hintLabel, sideLabel, publicLabel, findLabel, directLabel, turnsLabel, stageLabel, subMoveLabel, subKickLabel;
+        static Button inviteBtn, startBtn, sideBtn, leaveBtn, backBtn, onlineBtn, publicBtn, findBtn, directBtn, turnsBtn, stageBtn, testBtn;
         static Button subP1, subP2, subMove, subSkip, subKick, subBack;
 
         // Host: the player whose menu is in the left column (Nil = the normal buttons).
@@ -142,8 +143,8 @@ namespace HQOnline
             ReadyCheck.Rearm();
             gaveUp = false; made = null; screen = null; mainPanel = null; open = false; navDirty = true; Keys.Capture = -1;
             for (int i = 0; i < MemberRows; i++) { memberLabels[i] = null; memberBtns[i] = null; memberImgs[i] = null; rowIds[i] = Steamworks.CSteamID.Nil; }
-            readyLabel = mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = turnsLabel = subMoveLabel = subKickLabel = null;
-            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = directBtn = turnsBtn = testBtn = null;
+            readyLabel = mainLabel = statusLabel = inviteLabel = countLabel = hintLabel = sideLabel = publicLabel = findLabel = directLabel = turnsLabel = stageLabel = subMoveLabel = subKickLabel = null;
+            inviteBtn = startBtn = sideBtn = leaveBtn = backBtn = onlineBtn = publicBtn = findBtn = directBtn = turnsBtn = stageBtn = testBtn = null;
             subP1 = subP2 = subMove = subSkip = subKick = subBack = null;
             subject = reselect = kickAsked = Steamworks.CSteamID.Nil;
             browsing = false;
@@ -254,6 +255,8 @@ namespace HQOnline
             Set(sideLabel, Rotation.IsSpectator(n.Self) ? "Join Players" : "Watch Instead");
             Show(turnsBtn, hosting && !menu);
             Set(turnsLabel, Rotation.HostPicks ? "Turns: Host Picks" : "Turns: Winner Stays");
+            Show(stageBtn, hosting && !menu);
+            Set(stageLabel, "Stage: " + Stage.ModeName);
             Show(testBtn, hosting && Plugin.DevKeys && !menu);
             Show(backBtn, !menu);
             if (kickAsked.IsValid() && Time.realtimeSinceStartup - kickAskedAt > 4f) kickAsked = Steamworks.CSteamID.Nil;
@@ -729,6 +732,7 @@ namespace HQOnline
             directLabel = Copy(src, t, "Button Direct", left - down * 5f, Big, "Direct with Friends: On", () => Net.DirectWithFriends = !Net.DirectWithFriends, out directBtn);
             readyLabel = Copy(src, t, "Button Start", left - down * 5f, Big, "Ready", () => ReadyCheck.Toggle(Net), out startBtn);
             turnsLabel = Copy(src, t, "Button Turns", left - down * 5f, Big, "Turns: Winner Stays", () => Rotation.HostPicks = !Rotation.HostPicks, out turnsBtn);
+            stageLabel = Copy(src, t, "Button Stage", left - down * 5f, Big, "Stage: Host Picks", () => Stage.Mode = Stage.Mode + 1, out stageBtn);
             Copy(src, t, "Button Test", left - down * 5f, Big, "Add Test Player", AddTest, out testBtn);
             sideLabel = Copy(src, t, "Button Side", left - down * 6f, Big, "Watch Instead", () => Rotation.Request(Net, Net.Self, !Rotation.IsSpectator(Net.Self)), out sideBtn);
             Copy(src, t, "Button Leave", left - down * 7f, Big, "Leave Lobby", () => Net.Leave(), out leaveBtn);
@@ -741,7 +745,7 @@ namespace HQOnline
             subKickLabel = Copy(src, t, "Button Sub Kick", left - down * 2f, Big, "Remove from Lobby", () => SubAct(4), out subKick);
             Copy(src, t, "Button Sub Back", left - down * 2f, Big, "Back", () => CloseMenu(), out subBack);
             foreach (var sb in new[] { subP1, subP2, subMove, subSkip, subKick, subBack }) if (sb) sb.gameObject.SetActive(false);
-            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(publicBtn); navOrder.Add(findBtn); navOrder.Add(directBtn); navOrder.Add(startBtn); navOrder.Add(turnsBtn); navOrder.Add(testBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
+            navOrder.Clear(); navOrder.Add(inviteBtn); navOrder.Add(publicBtn); navOrder.Add(findBtn); navOrder.Add(directBtn); navOrder.Add(startBtn); navOrder.Add(turnsBtn); navOrder.Add(stageBtn); navOrder.Add(testBtn); navOrder.Add(sideBtn); navOrder.Add(leaveBtn); navOrder.Add(backBtn);
             navOrder.Add(subP1); navOrder.Add(subP2); navOrder.Add(subMove); navOrder.Add(subSkip); navOrder.Add(subKick); navOrder.Add(subBack);
             leftTop = left; stepDown = down;
 

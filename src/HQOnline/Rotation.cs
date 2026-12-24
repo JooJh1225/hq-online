@@ -291,6 +291,7 @@ namespace HQOnline
         {
             if (net.Role != NetRole.Host) return;
             string winner = Name(net, Seat[winnerSeat]);
+            Stage.BattleWon(Seat[winnerSeat]);
             if (Line.Count == 0) { Log(winner + " won the battle (no one waiting: the same pair goes on)"); return; }
             if (HostPicks)
             {

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.14.0
+
+- Everyone sees the stage select. When the host reaches the game's stage select screen, every
+  player and spectator goes there too and sees the same highlight and preview video.
+- The host chooses who picks the stage on the lobby screen: "Stage: Host Picks", "Loser Picks"
+  (the player who lost the last battle; a new challenger counts as the loser) or "Take Turns"
+  (P1 and P2 by turns). The picker uses the screen as usual; the other games' input does nothing
+  there. The host's game presses the chosen button, so Random is random on the host.
+- Safety: the host only takes the stage from the picker, and only a button that can be pressed
+  on its own screen; the stage itself still comes with the match setup and is checked against the
+  game's stages on every game. A stage that is locked on the host's game is refused and the picker
+  picks again.
+- No word from the picker's game in 15 seconds (an older HQ Online, or it left): the host picks.
+  No pick in 45 seconds: Random.
+
+Network version: 13 (unchanged). Plays with 0.13.x; a 0.13.x member stays on the character
+select while the stage is picked, as before, and a 0.13.x player cannot be the picker.
+
 ## 0.13.3
 
 - After a fight with the next pair coming up (Winner Stays), everyone goes straight to the
